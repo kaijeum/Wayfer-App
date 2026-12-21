@@ -1,0 +1,1538 @@
+@model Wafer.Services.ChatThreadItem
+@{
+    ViewData["Title"] = Model.Title;
+    var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
+    var requiredVotes = Model.Members.Count <= 2 ? 1 : Math.Max(2, (int)Math.Ceiling((Model.Members.Count - 1) / 2.0));
+    var anyRideBooked = Model.BookedCount > 0 || Model.PartyStatus is "BookingConfirmed" or "Boarded" or "Completed";
+}
+
+<div class="wafer-chat-shell wafer-animate-in">
+    @if (Model.IsGroupChat)
+    {
+        <!-- RESTORED ORIGINAL WAYFER GROUP CHAT HEADER -->
+        <div class="pt-1 pb-2 text-center position-relative">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <a asp-controller="Messages" asp-action="Index" asp-route-tab="@(Model.IsSpam ? "spam" : "primary")"
+                   class="btn btn-sm rounded-circle wafer-tap flex-shrink-0"
+                   style="width:36px;height:36px;background:var(--glass-bg-strong);border:1px solid var(--glass-border);display:flex;align-items:center;justify-content:center;"
+                   title="Back to Messages">
+                    <i class="bi bi-arrow-left"></i>
+                </a>
+
+                <div class="text-center">
+                    <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
+                    <span class="px-3 py-1 rounded-pill fw-bold small d-inline-flex align-items-center gap-1"
+                          style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);font-size:0.74rem;letter-spacing:0.05em;">
+                        #@Model.PartyCode
+                        <span class="badge rounded-pill" id="chatTopStatusBadge"
+                              style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.58rem;">
+                            @Model.RideStatusDisplay
+                        </span>
+                    </span>
+                </div>
+
+                <button type="button"
+                        class="btn btn-sm rounded-pill px-3 fw-semibold wafer-tap flex-shrink-0"
+                        style="background:rgba(217,56,72,0.12);color:#D93848;font-size:0.72rem;"
+                        data-bs-toggle="modal"
+                        data-bs-target="#leaveGroupChatModal">
+                    <i class="bi bi-box-arrow-right me-1"></i>Leave
+                </button>
+            </div>
+
+            <!-- Overlapping Circular WayFriends Avatar Cluster (Live-updated via SignalR) -->
+            <div id="chatAvatarCluster" class="d-flex justify-content-center align-items-center mb-1"
+                 style="margin-top: 0.15rem; cursor: pointer;"
+                 data-bs-toggle="modal" data-bs-target="#chatMembersModal" title="View group members, statuses &amp; vote kick">
+                @for (int i = 0; i < Model.Members.Count; i++)
+                {
+                    var member = Model.Members[i];
+                    var size = member.IsHost ? 42 : 34;
+                    <span class="d-inline-flex align-items-center justify-content-center flex-shrink-0"
+                          style="@(i > 0 ? "margin-left:-8px;" : "")@(member.IsHost ? "z-index:2;" : "")">
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel(member.AvatarUrl, member.FullName, size, member.UserId, Ring: true)" />
+                    </span>
+                }
+            </div>
+
+            <h1 id="chatMembersHeader" class="h6 fw-bold mb-0">@Model.MembersHeader</h1>
+            <div class="text-muted mb-2" style="font-size:0.72rem;">
+                @Model.VehicleLabel
+                @if (!string.IsNullOrWhiteSpace(Model.DepartureLabel))
+                {
+                    <span>&bull; <span id="chatDepartureLabel" data-departure-utc="@Model.DepartureTimeUtc" data-urgency="@Model.BookingUrgency" data-status="@Model.PartyStatus">@Model.DepartureLabel</span></span>
+                }
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-center align-items-center gap-1">
+                <button type="button"
+                        onclick="copyPartyCode('@Model.PartyCode')"
+                        class="btn btn-wafer-dark btn-sm rounded-pill px-3 py-1 fw-bold wafer-tap"
+                        style="font-size: 0.7rem; letter-spacing: 0.06em;">
+                    @Model.PartyCode <i class="bi bi-copy ms-1"></i>
+                </button>
+                <button type="button" id="chatMemberCountBtn"
+                        class="btn btn-sm rounded-pill px-3 py-1 fw-semibold wafer-tap"
+                        style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.7rem;"
+                        data-bs-toggle="modal"
+                        data-bs-target="#chatMembersModal">
+                    <i class="bi bi-people-fill me-1"></i><span id="chatMemberCountNum">@Model.Members.Count</span> Members
+                </button>
+                <button type="button"
+                        class="btn btn-sm rounded-pill px-3 py-1 fw-bold wafer-tap"
+                        style="background:rgba(28,139,75,0.13);color:#166534;font-size:0.7rem;"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#chatRideStatusCollapse"
+                        aria-expanded="false">
+                    <i class="bi bi-car-front-fill me-1"></i>
+                    <span id="chatBoardCountPill">@Model.BoardedCount/@Model.Members.Count Boarded</span>
+                    <i class="bi bi-chevron-down ms-1"></i>
+                </button>
+                <button type="button" onclick="startZoomCall('audio')"
+                        class="btn btn-sm rounded-circle wafer-tap"
+                        style="width:28px;height:28px;background:var(--glass-bg-strong);border:1px solid var(--glass-border);display:inline-flex;align-items:center;justify-content:center;color:var(--wafer-brown);"
+                        title="Voice Call">
+                    <i class="bi bi-telephone-fill" style="font-size:0.72rem;"></i>
+                </button>
+                <button type="button" onclick="startZoomCall('video')"
+                        class="btn btn-sm rounded-circle wafer-tap"
+                        style="width:28px;height:28px;background:var(--glass-bg-strong);border:1px solid var(--glass-border);display:inline-flex;align-items:center;justify-content:center;color:var(--wafer-brown);"
+                        title="Video Call">
+                    <i class="bi bi-camera-video-fill" style="font-size:0.72rem;"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Collapsible TNVS Booking, Boarding & Ride Details Panel inside Group Chat -->
+        <div class="collapse mb-2" id="chatRideStatusCollapse">
+            <div class="p-2 px-3 rounded-4 wafer-glass-strong" style="font-size:0.74rem;">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <div>
+                        <span class="fw-bold" style="color:var(--wafer-dark);">TNVS Ride Details</span>
+                        <span class="text-muted ms-1">&bull; PIN <strong>@Model.BoardingPin</strong> &bull; ₱@Model.SplitFare.ToString("0")/pax</span>
+                    </div>
+                    <a asp-controller="Rides" asp-action="MyParty" asp-route-id="@Model.RideSessionId"
+                       class="fw-bold text-decoration-none" style="color:var(--wafer-brown);font-size:0.7rem;">
+                        Full Map &rarr;
+                    </a>
+                </div>
+                <div class="d-flex flex-column gap-1 mb-2 px-2 py-1 rounded-3" style="background:rgba(130,57,25,0.05);font-size:0.7rem;">
+                    <div class="text-truncate"><strong>Pickup:</strong> @Model.Origin</div>
+                    <div class="text-truncate"><strong>Dest:</strong> @Model.Destination</div>
+                    <div>
+                        <strong>Status:</strong> <span id="chatDrawerStatusText">@Model.RideStatusDisplay</span>
+                        (<span id="chatDrawerCountsText">@Model.BookedCount/@Model.Members.Count Booked &bull; @Model.BoardedCount/@Model.Members.Count Boarded</span>)
+                    </div>
+                </div>
+
+                @if (Model.PartyStatus is not ("Cancelled" or "Expired" or "Completed"))
+                {
+                    <div class="d-flex flex-wrap gap-2">
+                        <form asp-controller="Rides" asp-action="ConfirmBooking" method="post" class="flex-grow-1 m-0" id="chatConfirmBookingForm">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.RideSessionId" />
+                            <input type="hidden" name="returnTo" value="chat" />
+                            <button type="submit" id="chatBtnBooked"
+                                    disabled="@Model.CurrentUserHasBooked"
+                                    class="btn btn-sm rounded-pill py-1 px-3 fw-bold w-100 wafer-tap"
+                                    style="background:@(Model.CurrentUserHasBooked ? "rgba(28,139,75,0.16)" : "#1C8B4B");color:@(Model.CurrentUserHasBooked ? "#166534" : "#FFFFFF");border:none;font-size:0.72rem;">
+                                <i class="bi bi-check2-circle me-1"></i>@(Model.CurrentUserHasBooked ? "Ride Booked ✓" : "I've Booked My Ride")
+                            </button>
+                        </form>
+                        <form asp-controller="Rides" asp-action="ConfirmBoarding" method="post" class="flex-grow-1 m-0" id="chatConfirmBoardingForm">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.RideSessionId" />
+                            <input type="hidden" name="returnTo" value="chat" />
+                            <button type="submit" id="chatBtnBoarded"
+                                    disabled="@(Model.CurrentUserHasBoarded || !anyRideBooked)"
+                                    class="btn btn-sm rounded-pill py-1 px-3 fw-bold w-100 wafer-tap"
+                                    style="background:@(Model.CurrentUserHasBoarded ? "rgba(130,57,25,0.16)" : "#823919");color:@(Model.CurrentUserHasBoarded ? "#521908" : "#FFFFFF");border:none;font-size:0.72rem;">
+                                <i class="bi bi-car-front-fill me-1"></i>@(Model.CurrentUserHasBoarded ? "Boarded ✓" : "I've Boarded")
+                            </button>
+                        </form>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <hr class="my-1 opacity-25" />
+    }
+    else
+    {
+        <!-- Direct Message Header -->
+        <div class="wf-ios-chat-header mb-2">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <a asp-controller="Messages" asp-action="Index" asp-route-tab="@(Model.IsSpam ? "spam" : "primary")"
+                       class="btn btn-sm rounded-circle wafer-tap flex-shrink-0"
+                       style="width:34px;height:34px;background:rgba(130,57,25,0.08);display:flex;align-items:center;justify-content:center;"
+                       title="Back to Inbox">
+                        <i class="bi bi-arrow-left"></i>
+                    </a>
+                    <partial name="_Avatar" model="new Wafer.Services.AvatarModel(Model.AvatarUrl, Model.Title, 38, Model.OtherUserId, Ring: true)" />
+                    <div class="min-w-0">
+                        <h1 class="fw-bold mb-0 text-truncate" style="font-size:0.9rem;">@Model.Title</h1>
+                        <div class="text-muted text-truncate" style="font-size:0.68rem;">@Model.MembersHeader</div>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button" onclick="startZoomCall('audio')" class="wf-fb-action-icon wafer-tap" title="Voice Call">
+                        <i class="bi bi-telephone-fill"></i>
+                    </button>
+                    <button type="button" onclick="startZoomCall('video')" class="wf-fb-action-icon wafer-tap" title="Video Call">
+                        <i class="bi bi-camera-video-fill"></i>
+                    </button>
+                    <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@Model.OtherUserId"
+                       class="wf-fb-action-icon wafer-tap text-decoration-none" title="View Profile">
+                        <i class="bi bi-person-circle"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Incoming WebRTC Call Banner -->
+    <div id="incomingCallBanner" class="d-none rounded-4 p-2 px-3 mb-2 d-flex align-items-center justify-content-between gap-2 shadow-sm"
+         style="background:linear-gradient(135deg,#1C8B4B,#146636);color:#FFFFFF;">
+        <div class="min-w-0">
+            <div class="fw-bold small text-truncate" id="incomingCallTitle">Incoming Call</div>
+            <div style="font-size:0.68rem;opacity:0.9;" id="incomingCallSub">Tap Accept to join</div>
+        </div>
+        <div class="d-flex gap-1 flex-shrink-0">
+            <button type="button" class="btn btn-sm btn-light rounded-pill px-3 fw-bold text-success" onclick="acceptIncomingCall()">Accept</button>
+            <button type="button" class="btn btn-sm btn-danger rounded-pill px-2 fw-bold" onclick="declineIncomingCall()">Decline</button>
+        </div>
+    </div>
+
+    <!-- Active Zoom Call Banner -->
+    <div id="zoomCallBanner" class="d-none rounded-4 p-2 px-3 mb-2 d-flex align-items-center justify-content-between gap-2 shadow-sm"
+         style="background:linear-gradient(135deg,#521908,#823919);color:#FFF8EC;">
+        <div class="min-w-0">
+            <div class="fw-bold small text-truncate" id="zoomCallBannerTitle">Zoom Call Started</div>
+            <div style="font-size:0.68rem;opacity:0.85;" id="zoomCallBannerSub">Tap Join to open Zoom meeting</div>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <a id="zoomCallJoinLink" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-light rounded-pill px-3 fw-bold" style="color:#521908;">Join Zoom</a>
+            <button type="button" class="btn-close btn-close-white btn-sm" onclick="document.getElementById('zoomCallBanner')?.classList.add('d-none')"></button>
+        </div>
+    </div>
+
+    <!-- Expired / Host Cancelled System Banner -->
+    <div id="chatExpiredBanner" class="alert alert-danger rounded-4 py-2 px-3 small text-center fw-semibold mb-2 @(Model.PartyStatus is "Expired" or "Cancelled" ? "" : "d-none")">
+        @(Model.PartyStatus == "Cancelled" ? "The host has cancelled the party." : "Chat expired. Users inactive.")
+    </div>
+
+    <!-- Scrollable Wayfer Chat Messages Feed -->
+    <div id="chatMessagesList" class="flex-grow-1 d-flex flex-column gap-1 py-2 px-1 pe-2 overflow-auto">
+        @{
+            string? prevSenderId = null;
+            DateTime? prevMsgTime = null;
+            DateTime? prevDividerTime = null;
+        }
+        @foreach (var msg in Model.Messages)
+        {
+            var showTimeDivider = !prevDividerTime.HasValue || (msg.SentAtUtc - prevDividerTime.Value).TotalMinutes >= 30.0;
+            if (showTimeDivider)
+            {
+                <div class="text-center my-2 flex-shrink-0">
+                    <span class="small text-muted fw-semibold" style="font-size:0.68rem;">@msg.TimeLabel</span>
+                </div>
+                prevDividerTime = msg.SentAtUtc;
+            }
+
+            if (msg.IsSystem)
+            {
+                <div class="text-center my-1 flex-shrink-0">
+                    <span class="px-3 py-1 rounded-pill small text-muted"
+                          style="background:rgba(130,57,25,0.08);font-size:0.7rem;display:inline-block;">
+                        @msg.Content
+                    </span>
+                </div>
+                prevSenderId = null;
+                prevMsgTime = msg.SentAtUtc;
+            }
+            else if (msg.IsMine)
+            {
+                var showMineGroupHeader = prevSenderId != msg.SenderId || !prevMsgTime.HasValue || (msg.SentAtUtc - prevMsgTime.Value).TotalMinutes >= 3.0;
+                prevSenderId = msg.SenderId;
+                prevMsgTime = msg.SentAtUtc;
+                <div class="dm-row d-flex align-items-end justify-content-end gap-2 flex-shrink-0 @(showMineGroupHeader ? "mt-2" : "")" data-msg-id="@msg.Id">
+                    <div class="dm-actions d-flex align-items-center gap-1 opacity-75">
+                        @if (!msg.IsUnsent)
+                        {
+                            <button type="button" class="btn btn-link p-0 text-muted small" title="React" onclick="toggleReactPicker(@msg.Id)"><i class="bi bi-emoji-smile"></i></button>
+                            <button type="button" class="btn btn-link p-0 text-muted small" title="Reply" onclick="startReply(@msg.Id, '@msg.SenderName.Replace("'", "\\'")', '@(msg.Content.Replace("'", "\\'"))')"><i class="bi bi-reply"></i></button>
+                            <button type="button" class="btn btn-link p-0 text-danger small" title="Unsend" onclick="unsendMessage(@msg.Id)"><i class="bi bi-trash3"></i></button>
+                        }
+                    </div>
+                    <div class="text-end position-relative" style="max-width:74%;">
+                        @if (showMineGroupHeader)
+                        {
+                            <div class="text-muted mb-1" style="font-size:0.64rem;">@msg.SenderName &bull; @msg.TimeLabel</div>
+                        }
+                        @if (!msg.IsUnsent && !string.IsNullOrWhiteSpace(msg.ReplyToPreview))
+                        {
+                            <div class="px-2 py-1 rounded-3 mb-1 small text-start opacity-75" style="background:rgba(82,25,8,0.12);font-size:0.68rem;">
+                                <div class="fw-bold">Replying to @msg.ReplyToSenderName</div>
+                                <div class="text-truncate">@msg.ReplyToPreview</div>
+                            </div>
+                        }
+                        <div class="wafer-chat-bubble mine text-start @(msg.IsUnsent ? "fst-italic opacity-75" : "") @(msg.AttachmentType == "image" && string.IsNullOrWhiteSpace(msg.Content) ? "wf-media-only" : "")" id="bubble-@msg.Id">
+                            @if (!msg.IsUnsent && msg.AttachmentType == "image" && !string.IsNullOrEmpty(msg.AttachmentUrl))
+                            {
+                                <img src="@msg.AttachmentUrl" alt="Image" loading="lazy" decoding="async" class="wf-chat-img-thumb"
+                                     onclick="openMediaLightbox('@msg.AttachmentUrl', '@(msg.AttachmentName?.Replace("'", "\\'") ?? "Photo")')" />
+                            }
+                            else if (!msg.IsUnsent && msg.AttachmentType == "audio" && !string.IsNullOrEmpty(msg.AttachmentUrl))
+                            {
+                                <audio controls src="@msg.AttachmentUrl" class="w-100" style="min-width:200px;height:36px;"></audio>
+                            }
+                            else if (!msg.IsUnsent && msg.AttachmentType == "file" && !string.IsNullOrEmpty(msg.AttachmentUrl))
+                            {
+                                <a href="@msg.AttachmentUrl" download="@msg.AttachmentName"
+                                   class="d-flex align-items-center gap-2 p-2 rounded-3 text-decoration-none"
+                                   style="background:rgba(255,255,255,0.16);color:#FFF8EC;">
+                                    <i class="bi bi-file-earmark-arrow-down-fill fs-5"></i>
+                                    <span class="small text-truncate">@(msg.AttachmentName ?? "Download file")</span>
+                                </a>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(msg.Content))
+                            {
+                                <div>@msg.Content</div>
+                            }
+                        </div>
+                        <div class="dm-reactions d-flex justify-content-end gap-1 mt-1" id="reacts-@msg.Id">
+                            @foreach (var r in msg.Reactions)
+                            {
+                                <button type="button" class="badge rounded-pill border-0 px-2 py-1" style="background:var(--glass-bg-strong);color:var(--wafer-ink);font-size:0.68rem;" onclick="sendReaction(@msg.Id, '@r.Key')">@r.Key @r.Value.Count</button>
+                            }
+                        </div>
+                        <div class="d-none p-1 rounded-pill shadow-sm gap-1 mt-1" id="picker-@msg.Id" style="background:var(--glass-bg-strong);display:inline-flex;">
+                            @foreach (var em in new[] { "❤️", "😂", "😮", "👍", "🔥" })
+                            {
+                                <button type="button" class="btn btn-sm p-0 px-1 border-0" onclick="sendReaction(@msg.Id, '@em')">@em</button>
+                            }
+                        </div>
+                        <div class="wf-seen-row @(msg.SeenBy.Any() ? "" : "d-none")" id="seen-row-@msg.Id">
+                            @foreach (var su in msg.SeenBy)
+                            {
+                                <span class="wf-seen-avatar" data-seen-uid="@su.UserId" title="Seen by @su.FullName">
+                                    @if (!string.IsNullOrWhiteSpace(su.AvatarUrl))
+                                    {
+                                        <img src="@su.AvatarUrl" alt="@su.FullName" onerror="this.remove();" />
+                                    }
+                                    else
+                                    {
+                                        @su.Initials
+                                    }
+                                </span>
+                            }
+                        </div>
+                    </div>
+                    @if (showMineGroupHeader)
+                    {
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel(msg.AvatarUrl, msg.SenderName, 30, msg.SenderId)" />
+                    }
+                    else
+                    {
+                        <span style="width:30px;min-width:30px;flex-shrink:0;"></span>
+                    }
+                </div>
+            }
+            else
+            {
+                var showOtherGroupHeader = prevSenderId != msg.SenderId || !prevMsgTime.HasValue || (msg.SentAtUtc - prevMsgTime.Value).TotalMinutes >= 3.0;
+                prevSenderId = msg.SenderId;
+                prevMsgTime = msg.SentAtUtc;
+                <div class="dm-row d-flex align-items-end gap-2 flex-shrink-0 @(showOtherGroupHeader ? "mt-2" : "")" data-msg-id="@msg.Id">
+                    @if (showOtherGroupHeader)
+                    {
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel(msg.AvatarUrl, msg.SenderName, 30, msg.SenderId)" />
+                    }
+                    else
+                    {
+                        <span style="width:30px;min-width:30px;flex-shrink:0;"></span>
+                    }
+                    <div class="position-relative" style="max-width:74%;">
+                        @if (showOtherGroupHeader)
+                        {
+                            <div class="text-muted mb-1 fw-semibold" style="font-size: 0.65rem;">@msg.SenderName &bull; @msg.TimeLabel</div>
+                        }
+                        @if (!msg.IsUnsent && !string.IsNullOrWhiteSpace(msg.ReplyToPreview))
+                        {
+                            <div class="px-2 py-1 rounded-3 mb-1 small opacity-75" style="background:rgba(82,25,8,0.08);font-size:0.68rem;">
+                                <div class="fw-bold">Replying to @msg.ReplyToSenderName</div>
+                                <div class="text-truncate">@msg.ReplyToPreview</div>
+                            </div>
+                        }
+                        <div class="wafer-chat-bubble theirs @(msg.IsUnsent ? "fst-italic opacity-75" : "") @(msg.AttachmentType == "image" && string.IsNullOrWhiteSpace(msg.Content) ? "wf-media-only" : "")" id="bubble-@msg.Id">
+                            @if (!msg.IsUnsent && msg.AttachmentType == "image" && !string.IsNullOrEmpty(msg.AttachmentUrl))
+                            {
+                                <img src="@msg.AttachmentUrl" alt="Image" loading="lazy" decoding="async" class="wf-chat-img-thumb"
+                                     onclick="openMediaLightbox('@msg.AttachmentUrl', '@(msg.AttachmentName?.Replace("'", "\\'") ?? "Photo")')" />
+                            }
+                            else if (!msg.IsUnsent && msg.AttachmentType == "audio" && !string.IsNullOrEmpty(msg.AttachmentUrl))
+                            {
+                                <audio controls src="@msg.AttachmentUrl" class="w-100" style="min-width:200px;height:36px;"></audio>
+                            }
+                            else if (!msg.IsUnsent && msg.AttachmentType == "file" && !string.IsNullOrEmpty(msg.AttachmentUrl))
+                            {
+                                <a href="@msg.AttachmentUrl" download="@msg.AttachmentName"
+                                   class="d-flex align-items-center gap-2 p-2 rounded-3 text-decoration-none"
+                                   style="background:rgba(82,25,8,0.08);color:var(--wafer-dark);">
+                                    <i class="bi bi-file-earmark-arrow-down-fill fs-5"></i>
+                                    <span class="small text-truncate">@(msg.AttachmentName ?? "Download file")</span>
+                                </a>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(msg.Content))
+                            {
+                                <div>@msg.Content</div>
+                            }
+                        </div>
+                        <div class="dm-reactions d-flex gap-1 mt-1" id="reacts-@msg.Id">
+                            @foreach (var r in msg.Reactions)
+                            {
+                                <button type="button" class="badge rounded-pill border-0 px-2 py-1" style="background:var(--glass-bg-strong);color:var(--wafer-ink);font-size:0.68rem;" onclick="sendReaction(@msg.Id, '@r.Key')">@r.Key @r.Value.Count</button>
+                            }
+                        </div>
+                        <div class="d-none p-1 rounded-pill shadow-sm gap-1 mt-1" id="picker-@msg.Id" style="background:var(--glass-bg-strong);display:inline-flex;">
+                            @foreach (var em in new[] { "❤️", "😂", "😮", "👍", "🔥" })
+                            {
+                                <button type="button" class="btn btn-sm p-0 px-1 border-0" onclick="sendReaction(@msg.Id, '@em')">@em</button>
+                            }
+                        </div>
+                    </div>
+                    @if (!msg.IsUnsent)
+                    {
+                        <div class="dm-actions d-flex align-items-center gap-1 opacity-75">
+                            <button type="button" class="btn btn-link p-0 text-muted small" title="React" onclick="toggleReactPicker(@msg.Id)"><i class="bi bi-emoji-smile"></i></button>
+                            <button type="button" class="btn btn-link p-0 text-muted small" title="Reply" onclick="startReply(@msg.Id, '@msg.SenderName.Replace("'", "\\'")', '@(msg.Content.Replace("'", "\\'"))')"><i class="bi bi-reply"></i></button>
+                        </div>
+                    }
+                </div>
+                <div class="wf-seen-row flex-shrink-0 @(msg.SeenBy.Any() ? "" : "d-none")" id="seen-row-@msg.Id">
+                    @foreach (var su in msg.SeenBy)
+                    {
+                        <span class="wf-seen-avatar" data-seen-uid="@su.UserId" title="Seen by @su.FullName">
+                            @if (!string.IsNullOrWhiteSpace(su.AvatarUrl))
+                            {
+                                <img src="@su.AvatarUrl" alt="@su.FullName" onerror="this.remove();" />
+                            }
+                            else
+                            {
+                                @su.Initials
+                            }
+                        </span>
+                    }
+                </div>
+            }
+        }
+    </div>
+
+    <!-- Live Typing Indicator -->
+    <div id="typingIndicatorRow" class="d-none align-items-center gap-2 px-2 py-1 flex-shrink-0">
+        <div class="wf-typing-dots"><span></span><span></span><span></span></div>
+        <span id="typingIndicatorLabel" class="text-muted" style="font-size:0.68rem;">Typing...</span>
+    </div>
+
+    <!-- Reply Preview Bar -->
+    <div id="replyPreviewBar" class="d-none align-items-center justify-content-between px-3 py-2 rounded-4 mt-1 flex-shrink-0"
+         style="background:var(--glass-bg-strong);border:1px solid var(--glass-border);">
+        <div class="min-w-0 small">
+            <div class="fw-bold" id="replyToNameLabel">Replying to...</div>
+            <div class="text-muted text-truncate" id="replyToTextLabel" style="font-size:0.72rem;"></div>
+        </div>
+        <button type="button" class="btn-close btn-sm" onclick="cancelReply()"></button>
+    </div>
+
+    <!-- Live Voice Recording Status Bar -->
+    <div id="voiceRecordingBar" class="d-none align-items-center justify-content-between px-3 py-2 rounded-pill mt-1 flex-shrink-0"
+         style="background:rgba(217,56,72,0.14);color:#D93848;">
+        <span class="small fw-bold d-flex align-items-center gap-2">
+            <span class="spinner-grow spinner-grow-sm"></span>
+            Recording voice message... <span id="voiceTimer">0:00</span>
+        </span>
+        <div class="d-flex gap-2">
+            <button type="button" id="cancelVoiceBtn" class="btn btn-sm btn-light rounded-pill px-2 py-0" style="font-size:0.72rem;">Cancel</button>
+            <button type="button" id="sendVoiceBtn" class="btn btn-sm btn-danger rounded-pill px-3 py-0 fw-bold" style="font-size:0.72rem;">Send</button>
+        </div>
+    </div>
+
+    <!-- Mention / Command Popover -->
+    <div id="chatCmdPopover" class="wf-cmd-popover mt-1 d-none"></div>
+
+    <!-- Inline Location App Drawer -->
+    <div id="locationShareDrawer" class="d-none mt-1 p-3 rounded-4 wafer-glass-strong flex-shrink-0">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="fw-bold small"><i class="bi bi-geo-alt-fill me-1 text-danger"></i>Share Current Location</span>
+            <button type="button" class="btn-close btn-sm" onclick="toggleLocationDrawer()"></button>
+        </div>
+        <div class="small text-muted mb-2" id="locationPreviewText">Tap below to send your current GPS pin to this chat.</div>
+        <button type="button" class="btn btn-wafer-dark btn-sm rounded-pill w-100 fw-semibold wafer-tap" onclick="sendCurrentLocationMsg()">
+            <i class="bi bi-send-fill me-1"></i>Send My Current Location
+        </button>
+    </div>
+
+    <!-- RESTORED ORIGINAL WAYFER DARK ESPRESSO PILL COMPOSER -->
+    <form id="chatSendForm" asp-controller="Messages" asp-action="Send" method="post" enctype="multipart/form-data" class="wafer-chat-composer mt-2 flex-shrink-0">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@Model.Id" />
+        <input type="hidden" name="replyToMessageId" id="replyToMessageIdInput" value="" />
+        <input type="file" id="chatCameraInput" accept="image/*" capture="environment" hidden />
+        <input type="file" id="chatImageInput" accept="image/*" hidden />
+        <input type="file" id="chatFileInput" hidden />
+
+        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Camera"
+                onclick="document.getElementById('chatCameraInput').click()">
+            <i class="bi bi-camera-fill"></i>
+        </button>
+        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Photos"
+                onclick="document.getElementById('chatImageInput').click()">
+            <i class="bi bi-image-fill"></i>
+        </button>
+        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Attach file"
+                onclick="document.getElementById('chatFileInput').click()">
+            <i class="bi bi-paperclip"></i>
+        </button>
+        <button type="button" class="btn btn-link text-white p-1 wafer-tap" title="Share location"
+                onclick="toggleLocationDrawer()">
+            <i class="bi bi-geo-alt-fill"></i>
+        </button>
+        <button type="button" id="voiceRecordBtn" class="btn btn-link text-white p-1 wafer-tap" title="Record voice message">
+            <i class="bi bi-mic-fill"></i>
+        </button>
+
+        <input type="text"
+               name="content"
+               id="chatInput"
+               class="form-control border-0 rounded-pill px-3 py-2 small shadow-none"
+               style="background:#FFFDF9;color:#1E1611;"
+               placeholder="@(Model.IsGroupChat ? "Message your Wayfriends..." : "Write a message...")"
+               autocomplete="off" />
+
+        <button type="submit" class="btn btn-link text-white p-1 wafer-tap" aria-label="Send message">
+            <i class="bi bi-send-fill fs-5"></i>
+        </button>
+    </form>
+</div>
+
+<!-- Group Members, Individual Booking/Boarding Status & Vote-Kick Modal -->
+<div class="modal fade" id="chatMembersModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Wayfriends in Party (<span id="modalMembersCount">@Model.Members.Count</span>)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body d-flex flex-column gap-2" id="chatMembersModalBody">
+                @foreach (var member in Model.Members)
+                {
+                    var votes = Model.KickVoteCounts.TryGetValue(member.UserId, out var c) ? c : 0;
+                    var iVoted = Model.MyKickVotes.Contains(member.UserId);
+                    <div class="d-flex align-items-center justify-content-between p-2 px-3 rounded-4 wafer-glass" data-chat-member-uid="@member.UserId">
+                        <a asp-controller="Account" asp-action="Wayfriend" asp-route-id="@member.UserId"
+                           class="d-flex align-items-center gap-2 min-w-0 text-decoration-none" style="color: inherit;">
+                            <partial name="_Avatar" model="new Wafer.Services.AvatarModel(member.AvatarUrl, member.FullName, 38, member.UserId)" />
+                            <div class="min-w-0">
+                                <div class="fw-bold small text-truncate">@member.FullName</div>
+                                <div class="text-muted" style="font-size:0.7rem;">
+                                    @(member.IsHost ? "Host" : "Wayfriend") &bull; Seat @member.Seat
+                                </div>
+                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                    <span class="wf-chat-m-book badge rounded-pill @(member.HasBooked ? "" : "d-none")"
+                                          style="background:rgba(28,139,75,0.14);color:#166534;font-size:0.58rem;">
+                                        Booked ✓
+                                    </span>
+                                    <span class="wf-chat-m-board badge rounded-pill @(member.HasBoarded ? "" : "d-none")"
+                                          style="background:rgba(130,57,25,0.15);color:#521908;font-size:0.58rem;">
+                                        Boarded ✓
+                                    </span>
+                                </div>
+                            </div>
+                        </a>
+
+                        @if (member.UserId != currentUserId)
+                        {
+                            <form asp-controller="Messages" asp-action="VoteKick" method="post" class="m-0 flex-shrink-0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@Model.Id" />
+                                <input type="hidden" name="targetUserId" value="@member.UserId" />
+                                <button type="submit"
+                                        disabled="@iVoted"
+                                        class="btn btn-sm rounded-pill px-3 fw-semibold"
+                                        style="background:rgba(217,56,72,0.12);color:#D93848;font-size:0.68rem;">
+                                    @(iVoted ? $"Voted ({votes}/{requiredVotes})" : $"Vote Kick ({votes}/{requiredVotes})")
+                                </button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="wafer-status-badge upcoming">You</span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Leave Group Chat Confirmation Modal -->
+<div class="modal fade" id="leaveGroupChatModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Leave Party &amp; Chat?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body small text-muted">
+                This will notify the group chat that you left the party, release your seat in <strong>@Model.PartyCode</strong>, and reopen the seat for other Wayfriends.
+            </div>
+            <div class="modal-footer border-0 pt-0 d-flex gap-2">
+                <button type="button" class="btn btn-light rounded-pill px-4 flex-grow-1" data-bs-dismiss="modal">Stay</button>
+                <form asp-controller="Messages" asp-action="LeaveChat" method="post" class="flex-grow-1 m-0">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <button type="submit" class="btn btn-danger rounded-pill px-4 w-100 fw-bold wafer-tap">
+                        Leave Party
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Unsend Message Confirmation Modal -->
+<div class="modal fade" id="unsendConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content rounded-4 border-0 wafer-glass-strong">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Unsend Message?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body small text-muted">
+                Are you sure you want to unsend this message? It will be removed for everyone in the conversation.
+            </div>
+            <div class="modal-footer border-0 pt-0 d-flex gap-2">
+                <button type="button" class="btn btn-light rounded-pill px-3 flex-grow-1" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" id="confirmUnsendBtn" class="btn btn-danger rounded-pill px-3 flex-grow-1 fw-bold wafer-tap">
+                    Confirm Unsend
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Wayfer Audio/Video Call Overlay -->
+<div id="wayferCallOverlay" class="wf-call-overlay d-none">
+    <video id="remoteVideo" class="wf-call-remote-video d-none" autoplay playsinline></video>
+    <video id="localVideo" class="wf-call-local-video d-none" autoplay muted playsinline></video>
+
+    <div class="text-center position-relative pt-4" style="z-index:4;">
+        <div class="wafer-brand-tag mb-1" style="color:rgba(255,248,236,0.72);">WAYFER CALL</div>
+        <h2 class="h4 fw-bold mb-1" id="callPeerName">@Model.Title</h2>
+        <div class="small" style="color:rgba(255,248,236,0.8);" id="callStatusLabel">Connecting...</div>
+    </div>
+
+    <div id="audioCallAvatarStage" class="text-center my-auto position-relative" style="z-index:4;">
+        <div class="d-inline-flex p-2 rounded-circle" style="background:rgba(255,248,236,0.12);">
+            <partial name="_Avatar" model="new Wafer.Services.AvatarModel(Model.AvatarUrl, Model.Title, 96, Model.Id, Ring: true)" />
+        </div>
+    </div>
+
+    <div class="wf-call-controls pb-3">
+        <button type="button" id="toggleMicBtn" class="wf-call-btn wafer-tap" title="Mute/Unmute" onclick="toggleCallMic()">
+            <i class="bi bi-mic-fill"></i>
+        </button>
+        <button type="button" id="toggleCamBtn" class="wf-call-btn wafer-tap" title="Camera On/Off" onclick="toggleCallCam()">
+            <i class="bi bi-camera-video-fill"></i>
+        </button>
+        <button type="button" class="wf-call-btn is-end wafer-tap" title="End Call" onclick="endWayferCall()">
+            <i class="bi bi-telephone-x-fill"></i>
+        </button>
+    </div>
+</div>
+
+<!-- Media Lightbox Viewer -->
+<div id="chatMediaLightbox" class="wf-media-lightbox d-none" onclick="if(event.target === this) closeMediaLightbox();">
+    <div class="d-flex align-items-center justify-content-between w-100 px-2 pb-3" style="max-width:720px;">
+        <span id="lightboxFileName" class="text-white small fw-semibold text-truncate">Photo</span>
+        <div class="d-flex align-items-center gap-2">
+            <a id="lightboxDownloadBtn" href="#" download class="btn btn-sm btn-light rounded-pill px-3 fw-semibold">
+                <i class="bi bi-download me-1"></i>Save
+            </a>
+            <button type="button" class="btn btn-sm btn-outline-light rounded-circle" style="width:34px;height:34px;" onclick="closeMediaLightbox()">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+    </div>
+    <img id="lightboxImg" src="" alt="Full media preview" />
+</div>
+
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script>
+        function copyPartyCode(code) {
+            if (navigator.clipboard) navigator.clipboard.writeText(code);
+            if (window.showWaferToast) window.showWaferToast(`Copied party code ${code}`);
+        }
+
+        const chatList = document.getElementById('chatMessagesList');
+        let userScrolledUp = false;
+        let lastRenderedSenderId = '@(Model.Messages.LastOrDefault()?.SenderId ?? "")';
+        function isNearBottom() {
+            if (!chatList) return true;
+            return (chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight) < 80;
+        }
+        function scrollToBottom(force, instant) {
+            if (!chatList) return;
+            if (force) userScrolledUp = false;
+            if (force || !userScrolledUp) {
+                requestAnimationFrame(() => {
+                    chatList.scrollTo({
+                        top: chatList.scrollHeight,
+                        behavior: instant ? 'auto' : 'smooth'
+                    });
+                });
+            }
+        }
+        if (chatList) {
+            chatList.addEventListener('scroll', () => {
+                userScrolledUp = !isNearBottom();
+            });
+            scrollToBottom(true, true);
+        }
+
+        const currentUserId = '@currentUserId';
+        const rideSessionId = @Model.RideSessionId;
+        const isDirectMessage = @(Model.IsDirectMessage ? "true" : "false");
+        const otherUserId = '@Model.OtherUserId';
+        const threadId = '@Model.Id';
+
+        // Hydrate live departure countdown in chat header
+        function refreshChatDepartureLabel() {
+            const el = document.getElementById('chatDepartureLabel');
+            if (!el || !window.WaferGeo) return;
+            const iso = el.getAttribute('data-departure-utc');
+            const urg = el.getAttribute('data-urgency');
+            const st = el.getAttribute('data-status');
+            if (iso) el.textContent = WaferGeo.formatDepartureUtc(iso, urg, st);
+        }
+        refreshChatDepartureLabel();
+        setInterval(refreshChatDepartureLabel, 20000);
+
+        // AJAX Booking & Boarding Handlers inside Group Chat
+        document.getElementById('chatConfirmBookingForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('chatBtnBooked');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch(e.target.action, {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: new FormData(e.target)
+                });
+                const data = await res.json();
+                if (res.ok && data.ok) {
+                    if (btn) {
+                        btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Ride Booked ✓';
+                        btn.style.background = 'rgba(28,139,75,0.16)';
+                        btn.style.color = '#166534';
+                    }
+                    const boardBtn = document.getElementById('chatBtnBoarded');
+                    if (boardBtn && !boardBtn.textContent.includes('✓')) boardBtn.disabled = false;
+                    if (window.showWaferToast) window.showWaferToast(data.message || 'Booking confirmed!');
+                } else {
+                    if (btn) btn.disabled = false;
+                    if (window.showWaferToast) window.showWaferToast(data.error || 'Could not confirm booking.');
+                }
+            } catch (_) {
+                e.target.submit();
+            }
+        });
+
+        document.getElementById('chatConfirmBoardingForm')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('chatBtnBoarded');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch(e.target.action, {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: new FormData(e.target)
+                });
+                const data = await res.json();
+                if (res.ok && data.ok) {
+                    if (btn) {
+                        btn.innerHTML = '<i class="bi bi-car-front-fill me-1"></i>Boarded ✓';
+                        btn.style.background = 'rgba(130,57,25,0.16)';
+                        btn.style.color = '#521908';
+                    }
+                    if (window.showWaferToast) window.showWaferToast(data.message || 'Boarding confirmed!');
+                } else {
+                    if (btn) btn.disabled = false;
+                    if (window.showWaferToast) window.showWaferToast(data.error || 'Could not confirm boarding.');
+                }
+            } catch (_) {
+                e.target.submit();
+            }
+        });
+
+        function applyChatRideStatus(payload) {
+            if (!payload || payload.rideSessionId !== rideSessionId) return;
+            const topBadge = document.getElementById('chatTopStatusBadge');
+            if (topBadge && payload.statusDisplay) topBadge.textContent = payload.statusDisplay;
+            const boardPill = document.getElementById('chatBoardCountPill');
+            if (boardPill) boardPill.textContent = `${payload.boardedCount}/${payload.totalConfirmed} Boarded`;
+            const drSt = document.getElementById('chatDrawerStatusText');
+            if (drSt && payload.statusDisplay) drSt.textContent = payload.statusDisplay;
+            const drCnt = document.getElementById('chatDrawerCountsText');
+            if (drCnt) drCnt.textContent = `${payload.bookedCount}/${payload.totalConfirmed} Booked • ${payload.boardedCount}/${payload.totalConfirmed} Boarded`;
+            const depEl = document.getElementById('chatDepartureLabel');
+            if (depEl && payload.departureTimeUtc) {
+                depEl.setAttribute('data-departure-utc', payload.departureTimeUtc);
+                if (payload.status) depEl.setAttribute('data-status', payload.status);
+                refreshChatDepartureLabel();
+            }
+            const boardBtn = document.getElementById('chatBtnBoarded');
+            if (boardBtn && payload.bookedCount > 0 && !boardBtn.textContent.includes('✓')) {
+                boardBtn.disabled = false;
+            }
+            if (Array.isArray(payload.members)) {
+                payload.members.forEach(m => {
+                    const row = document.querySelector(`[data-chat-member-uid="${m.userId}"]`);
+                    if (!row) return;
+                    row.querySelector('.wf-chat-m-book')?.classList.toggle('d-none', !m.hasBooked);
+                    row.querySelector('.wf-chat-m-board')?.classList.toggle('d-none', !m.hasBoarded);
+                });
+            }
+        }
+
+        window.openMediaLightbox = function (url, name) {
+            const box = document.getElementById('chatMediaLightbox');
+            const img = document.getElementById('lightboxImg');
+            const dl = document.getElementById('lightboxDownloadBtn');
+            const lbl = document.getElementById('lightboxFileName');
+            if (!box || !img) return;
+            img.src = url;
+            if (dl) dl.href = url;
+            if (lbl) lbl.textContent = name || 'Photo';
+            box.classList.remove('d-none');
+        };
+        window.closeMediaLightbox = function () {
+            document.getElementById('chatMediaLightbox')?.classList.add('d-none');
+        };
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') window.closeMediaLightbox();
+        });
+        const form = document.getElementById('chatSendForm');
+
+        window.startReply = function (msgId, senderName, preview) {
+            document.getElementById('replyToMessageIdInput').value = msgId;
+            document.getElementById('replyToNameLabel').textContent = 'Replying to ' + senderName;
+            document.getElementById('replyToTextLabel').textContent = preview || 'Attachment';
+            const bar = document.getElementById('replyPreviewBar');
+            bar.classList.remove('d-none');
+            bar.classList.add('d-flex');
+            document.getElementById('chatInput')?.focus();
+        };
+
+        window.cancelReply = function () {
+            document.getElementById('replyToMessageIdInput').value = '';
+            const bar = document.getElementById('replyPreviewBar');
+            bar.classList.add('d-none');
+            bar.classList.remove('d-flex');
+        };
+
+        window.toggleReactPicker = function (msgId) {
+            const p = document.getElementById('picker-' + msgId);
+            if (!p) return;
+            p.classList.toggle('d-none');
+        };
+
+        window.sendReaction = async function (msgId, emoji) {
+            const p = document.getElementById('picker-' + msgId);
+            if (p) p.classList.add('d-none');
+            const fd = new FormData();
+            fd.append('id', threadId);
+            fd.append('messageId', msgId);
+            fd.append('emoji', emoji);
+            const res = await fetch('/Messages/React', { method: 'POST', body: fd });
+            if (res.ok) {
+                const data = await res.json();
+                updateReactionsDom(msgId, data.reactions);
+            }
+        };
+
+        let pendingUnsendMsgId = null;
+        window.unsendMessage = function (msgId) {
+            pendingUnsendMsgId = msgId;
+            const modalEl = document.getElementById('unsendConfirmModal');
+            if (modalEl && window.bootstrap) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        };
+
+        document.getElementById('confirmUnsendBtn')?.addEventListener('click', async () => {
+            if (!pendingUnsendMsgId) return;
+            const msgId = pendingUnsendMsgId;
+            pendingUnsendMsgId = null;
+            const modalEl = document.getElementById('unsendConfirmModal');
+            if (modalEl && window.bootstrap) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            }
+            const fd = new FormData();
+            fd.append('id', threadId);
+            fd.append('messageId', msgId);
+            const res = await fetch('/Messages/Unsend', { method: 'POST', body: fd });
+            if (res.ok) markUnsentDom(msgId);
+        });
+
+        function updateReactionsDom(msgId, reactions) {
+            const host = document.getElementById('reacts-' + msgId);
+            if (!host || !reactions) return;
+            host.innerHTML = Object.entries(reactions).map(([em, list]) =>
+                `<button type="button" class="badge rounded-pill border-0 px-2 py-1" style="background:var(--glass-bg-strong);color:var(--wafer-ink);font-size:0.68rem;" onclick="sendReaction(${msgId}, '${em}')">${em} ${list.length}</button>`
+            ).join('');
+        }
+
+        function markUnsentDom(msgId) {
+            const b = document.getElementById('bubble-' + msgId);
+            if (!b) return;
+            const sideClass = b.classList.contains('mine') ? 'mine' : 'theirs';
+            b.className = `wafer-chat-bubble ${sideClass} text-start fst-italic opacity-75`;
+            b.innerHTML = '<div>Message unsent</div>';
+            const r = document.getElementById('reacts-' + msgId);
+            if (r) r.innerHTML = '';
+        }
+
+        function renderAttachmentHtml(msg, isMine) {
+            if (!msg.attachmentUrl) return '';
+            if (msg.attachmentType === 'image') {
+                const safeName = (msg.attachmentName || 'Photo').replace(/'/g, "\\'");
+                return `<img src="${msg.attachmentUrl}" alt="Image" loading="lazy" decoding="async" class="wf-chat-img-thumb" onclick="openMediaLightbox('${msg.attachmentUrl}', '${safeName}')" />`;
+            }
+            if (msg.attachmentType === 'audio') {
+                return `<audio controls src="${msg.attachmentUrl}" class="w-100" style="min-width:200px;height:36px;"></audio>`;
+            }
+            const bg = isMine ? 'rgba(255,255,255,0.16)' : 'rgba(82,25,8,0.08)';
+            const col = isMine ? '#FFF8EC' : 'var(--wafer-dark)';
+            const fname = (msg.attachmentName || 'Download file').replace(/</g, '&lt;');
+            return `<a href="${msg.attachmentUrl}" download="${fname}" class="d-flex align-items-center gap-2 p-2 rounded-3 text-decoration-none" style="background:${bg};color:${col};"><i class="bi bi-file-earmark-arrow-down-fill fs-5"></i><span class="small text-truncate">${fname}</span></a>`;
+        }
+
+        function appendChatBubble(msg, isMine) {
+            if (!chatList) return;
+            if (msg.isSystem) {
+                const sys = document.createElement('div');
+                sys.className = 'text-center my-1 flex-shrink-0';
+                sys.innerHTML = `<span class="px-3 py-1 rounded-pill small text-muted" style="background:rgba(130,57,25,0.08);font-size:0.7rem;display:inline-block;"></span>`;
+                sys.querySelector('span').textContent = `${msg.content}${msg.timeLabel ? ' • ' + msg.timeLabel : ''}`;
+                chatList.appendChild(sys);
+                scrollToBottom(isMine);
+                return;
+            }
+
+            const senderKey = msg.senderUserId || msg.senderId || '';
+            const isNewSenderGroup = !lastRenderedSenderId || lastRenderedSenderId !== senderKey;
+            lastRenderedSenderId = senderKey;
+
+            const row = document.createElement('div');
+            const msgId = msg.id || Date.now();
+            const isImageOnly = msg.attachmentType === 'image' && !msg.content;
+            const avatarHtml = isNewSenderGroup
+                ? `<span class="wf-avatar flex-shrink-0" style="width:30px;height:30px;min-width:30px;max-width:30px;min-height:30px;max-height:30px;font-size:11px;background:${isMine ? '#521908' : '#CA7B42'};">
+                    ${msg.avatarUrl ? `<img src="${msg.avatarUrl}" alt="" onerror="this.remove();" />` : ''}
+                    <span class="wf-avatar-initials"></span>
+                </span>`
+                : `<span style="width:30px;min-width:30px;flex-shrink:0;"></span>`;
+            const attachHtml = renderAttachmentHtml(msg, isMine);
+            const replyHtml = msg.replyToPreview
+                ? `<div class="px-2 py-1 rounded-3 mb-1 small opacity-75" style="background:rgba(82,25,8,0.10);font-size:0.68rem;"><div class="fw-bold">Replying to ${msg.replyToSenderName || ''}</div><div class="text-truncate">${msg.replyToPreview}</div></div>`
+                : '';
+            const timeTxt = msg.timeLabel || new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+            row.className = (isMine ? 'dm-row d-flex align-items-end justify-content-end gap-2 flex-shrink-0 wf-msg-enter' : 'dm-row d-flex align-items-end gap-2 flex-shrink-0 wf-msg-enter') + (isNewSenderGroup ? ' mt-2' : '');
+            row.dataset.msgId = msgId;
+
+            if (isMine) {
+                row.innerHTML = `
+                    <div class="dm-actions d-flex align-items-center gap-1 opacity-75">
+                        <button type="button" class="btn btn-link p-0 text-muted small" onclick="toggleReactPicker(${msgId})"><i class="bi bi-emoji-smile"></i></button>
+                        <button type="button" class="btn btn-link p-0 text-danger small" onclick="unsendMessage(${msgId})"><i class="bi bi-trash3"></i></button>
+                    </div>
+                    <div class="text-end position-relative" style="max-width:74%;">
+                        ${isNewSenderGroup ? `<div class="text-muted mb-1 wf-sender-top-name" style="font-size: 0.64rem;"></div>` : ''}
+                        ${replyHtml}
+                        <div class="wafer-chat-bubble mine text-start ${isImageOnly ? 'wf-media-only' : ''}" id="bubble-${msgId}">${attachHtml}<div class="wf-msg-text"></div></div>
+                        <div class="dm-reactions d-flex justify-content-end gap-1 mt-1" id="reacts-${msgId}"></div>
+                        <div class="d-none p-1 rounded-pill shadow-sm gap-1 mt-1" id="picker-${msgId}" style="background:var(--glass-bg-strong);display:inline-flex;">
+                            ${['❤️','😂','😮','👍','🔥'].map(em => `<button type="button" class="btn btn-sm p-0 px-1 border-0" onclick="sendReaction(${msgId}, '${em}')">${em}</button>`).join('')}
+                        </div>
+                    </div>
+                    ${avatarHtml}`;
+            } else {
+                row.innerHTML = `
+                    ${avatarHtml}
+                    <div class="position-relative" style="max-width:74%;">
+                        ${isNewSenderGroup ? `<div class="text-muted mb-1 fw-semibold wf-sender-top-name" style="font-size: 0.65rem;"></div>` : ''}
+                        ${replyHtml}
+                        <div class="wafer-chat-bubble theirs ${isImageOnly ? 'wf-media-only' : ''}" id="bubble-${msgId}">${attachHtml}<div class="wf-msg-text"></div></div>
+                        <div class="dm-reactions d-flex gap-1 mt-1" id="reacts-${msgId}"></div>
+                        <div class="d-none p-1 rounded-pill shadow-sm gap-1 mt-1" id="picker-${msgId}" style="background:var(--glass-bg-strong);display:inline-flex;">
+                            ${['❤️','😂','😮','👍','🔥'].map(em => `<button type="button" class="btn btn-sm p-0 px-1 border-0" onclick="sendReaction(${msgId}, '${em}')">${em}</button>`).join('')}
+                        </div>
+                    </div>`;
+            }
+            const nameEl = row.querySelector('.wf-sender-top-name');
+            if (nameEl) nameEl.textContent = `${msg.senderName || (isMine ? 'You' : 'Wayfriend')} • ${timeTxt}`;
+            const txtEl = row.querySelector('.wf-msg-text');
+            if (txtEl) txtEl.textContent = msg.content || '';
+            const iniEl = row.querySelector('.wf-avatar-initials');
+            if (iniEl) iniEl.textContent = msg.initials || 'WF';
+            const seenRow = document.createElement('div');
+            seenRow.className = 'wf-seen-row flex-shrink-0 d-none';
+            seenRow.id = `seen-row-${msgId}`;
+            chatList.appendChild(row);
+            chatList.appendChild(seenRow);
+            row.querySelectorAll('img').forEach(img => {
+                img.addEventListener('load', () => scrollToBottom(isMine));
+            });
+            scrollToBottom(isMine);
+        }
+
+        function updateSeenIndicator(info) {
+            if (!info || !info.userId || info.userId === currentUserId) return;
+            document.querySelectorAll(`.wf-seen-avatar[data-seen-uid="${info.userId}"]`).forEach(el => {
+                const parent = el.parentElement;
+                el.remove();
+                if (parent && parent.children.length === 0) parent.classList.add('d-none');
+            });
+            const targetRow = document.getElementById(`seen-row-${info.lastReadMessageId}`);
+            if (!targetRow) return;
+            const span = document.createElement('span');
+            span.className = 'wf-seen-avatar';
+            span.dataset.seenUid = info.userId;
+            span.title = `Seen by ${info.fullName || 'Wayfriend'}`;
+            if (info.avatarUrl) {
+                const img = document.createElement('img');
+                img.src = info.avatarUrl;
+                img.alt = info.fullName || '';
+                img.onerror = () => img.remove();
+                span.appendChild(img);
+            } else {
+                span.textContent = info.initials || 'WF';
+            }
+            targetRow.appendChild(span);
+            targetRow.classList.remove('d-none');
+        }
+
+        async function markLatestMessageSeen(msgId) {
+            if (!msgId || msgId <= 0) return;
+            const fd = new FormData();
+            fd.append('id', threadId);
+            fd.append('lastMessageId', msgId);
+            await fetch('/Messages/MarkSeen', { method: 'POST', body: fd }).catch(() => {});
+        }
+
+        function updateMembersDom(payload) {
+            if (!payload || !Array.isArray(payload.members)) return;
+            const cluster = document.getElementById('chatAvatarCluster');
+            const header = document.getElementById('chatMembersHeader');
+            const countNum = document.getElementById('chatMemberCountNum');
+            const modalCount = document.getElementById('modalMembersCount');
+            if (header && payload.membersHeader) header.textContent = payload.membersHeader;
+            if (countNum) countNum.textContent = payload.members.length;
+            if (modalCount) modalCount.textContent = payload.members.length;
+            if (cluster) {
+                cluster.innerHTML = payload.members.map((m, i) => {
+                    const size = m.isHost ? 42 : 34;
+                    return `<span class="d-inline-flex align-items-center justify-content-center flex-shrink-0" style="${i > 0 ? 'margin-left:-8px;' : ''}${m.isHost ? 'z-index:2;' : ''}">
+                        <span class="wf-avatar wf-avatar-ring" style="width:${size}px;height:${size}px;min-width:${size}px;max-width:${size}px;min-height:${size}px;max-height:${size}px;font-size:${Math.round(size*0.36)}px;background:#521908;">
+                            ${m.avatarUrl ? `<img src="${m.avatarUrl}" alt="" onerror="this.remove();" />` : ''}
+                            <span class="wf-avatar-initials">${m.initials || 'WF'}</span>
+                        </span>
+                    </span>`;
+                }).join('');
+            }
+        }
+
+        async function sendPayload(formData) {
+            const textVal = (formData.get('content') || '').toString().trim();
+            const attachFile = formData.get('attachment');
+            const attachType = (formData.get('attachmentType') || '').toString();
+            const tempId = 'temp-' + Date.now();
+            const tempPreviewUrl = (attachFile && attachFile instanceof File && attachType === 'image')
+                ? URL.createObjectURL(attachFile)
+                : null;
+
+            if (textVal || tempPreviewUrl) {
+                appendChatBubble({
+                    id: tempId,
+                    senderUserId: currentUserId,
+                    senderName: 'You',
+                    initials: 'ME',
+                    content: textVal,
+                    attachmentUrl: tempPreviewUrl,
+                    attachmentType: tempPreviewUrl ? 'image' : null,
+                    attachmentName: tempPreviewUrl ? attachFile.name : null
+                }, true);
+            }
+            cancelReply();
+
+            const res = await fetch(form.action, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: formData
+            });
+            if (res.ok) {
+                const bubble = await res.json();
+                const tempRow = document.querySelector(`[data-msg-id="${tempId}"]`);
+                const tempSeen = document.getElementById(`seen-row-${tempId}`);
+                if (tempRow) {
+                    tempRow.dataset.msgId = bubble.id;
+                    const tb = document.getElementById(`bubble-${tempId}`);
+                    if (tb) tb.id = `bubble-${bubble.id}`;
+                    const tr = document.getElementById(`reacts-${tempId}`);
+                    if (tr) tr.id = `reacts-${bubble.id}`;
+                    const tp = document.getElementById(`picker-${tempId}`);
+                    if (tp) tp.id = `picker-${bubble.id}`;
+                    if (tempSeen) tempSeen.id = `seen-row-${bubble.id}`;
+                } else {
+                    appendChatBubble(bubble, true);
+                }
+            }
+        }
+
+        if ((rideSessionId > 0 || (isDirectMessage && otherUserId)) && window.signalR) {
+            const conn = new signalR.HubConnectionBuilder().withUrl('/rideHub').withAutomaticReconnect().build();
+            conn.on('ReceiveMessage', (msg) => {
+                if (!msg || (!msg.isSystem && msg.senderUserId && msg.senderUserId === currentUserId)) return;
+                appendChatBubble(msg, false);
+                if (msg.id) markLatestMessageSeen(msg.id);
+            });
+            conn.on('ThreadSeenUpdated', (info) => updateSeenIndicator(info));
+            conn.on('RideStatusUpdated', (payload) => applyChatRideStatus(payload));
+            let typingHideTimer = null;
+            conn.on('UserTyping', (info) => {
+                if (!info || info.userId === currentUserId) return;
+                const row = document.getElementById('typingIndicatorRow');
+                const lbl = document.getElementById('typingIndicatorLabel');
+                if (!row) return;
+                if (info.isTyping) {
+                    if (lbl) lbl.textContent = `${info.name || 'Wayfriend'} is typing...`;
+                    row.classList.remove('d-none');
+                    row.classList.add('d-flex');
+                    clearTimeout(typingHideTimer);
+                    typingHideTimer = setTimeout(() => {
+                        row.classList.add('d-none');
+                        row.classList.remove('d-flex');
+                    }, 3500);
+                } else {
+                    row.classList.add('d-none');
+                    row.classList.remove('d-flex');
+                }
+            });
+
+            let typingThrottle = null;
+            document.getElementById('chatInput')?.addEventListener('input', () => {
+                if (!typingThrottle) {
+                    conn.invoke('SendTyping', threadId, true).catch(() => {});
+                    typingThrottle = setTimeout(() => { typingThrottle = null; }, 1800);
+                }
+            });
+            conn.on('ZoomCallStarted', (info) => {
+                if (!info || !info.joinUrl) return;
+                const b = document.getElementById('zoomCallBanner');
+                const t = document.getElementById('zoomCallBannerTitle');
+                const s = document.getElementById('zoomCallBannerSub');
+                const a = document.getElementById('zoomCallJoinLink');
+                if (t) t.textContent = `${info.callerName || 'Wayfriend'} started a Zoom ${info.callType === 'audio' ? 'Voice' : 'Video'} Call`;
+                if (s) s.textContent = info.meetingId ? `Meeting ID: ${info.meetingId}` : 'Tap Join Zoom to connect';
+                if (a) a.href = info.joinUrl;
+                if (b) b.classList.remove('d-none');
+            });
+            conn.on('MessageUnsent', (p) => { if (p) markUnsentDom(p.messageId); });
+            conn.on('MessageReacted', (p) => { if (p) updateReactionsDom(p.messageId, p.reactions); });
+            conn.on('MembersUpdated', (p) => updateMembersDom(p));
+            conn.on('MemberKicked', (payload) => {
+                if (payload && payload.targetUserId === currentUserId) {
+                    if (window.showWaferToast) window.showWaferToast('You were removed from the group chat.');
+                    setTimeout(() => { window.location.href = '/Messages'; }, 1200);
+                }
+            });
+            conn.on('PartyCancelled', (payload) => {
+                const b = document.getElementById('chatExpiredBanner');
+                if (b) { b.textContent = payload?.message || 'The host has cancelled the party.'; b.classList.remove('d-none'); }
+                document.getElementById('chatInput')?.setAttribute('disabled', 'disabled');
+            });
+            conn.on('ChatExpired', (payload) => {
+                const b = document.getElementById('chatExpiredBanner');
+                if (b) { b.textContent = payload?.message || 'Chat expired. Users inactive.'; b.classList.remove('d-none'); }
+                document.getElementById('chatInput')?.setAttribute('disabled', 'disabled');
+            });
+
+            // WebRTC Audio & Video Call Signaling
+            let pc = null;
+            let localStream = null;
+            let activeCallType = 'audio';
+            let pendingIncomingCall = null;
+            let callTimerInterval = null;
+            let callSeconds = 0;
+
+            function startCallTimer() {
+                clearInterval(callTimerInterval);
+                callSeconds = 0;
+                const lbl = document.getElementById('callStatusLabel');
+                callTimerInterval = setInterval(() => {
+                    callSeconds++;
+                    const m = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+                    const s = String(callSeconds % 60).padStart(2, '0');
+                    if (lbl) lbl.textContent = `${m}:${s}`;
+                }, 1000);
+            }
+
+            async function createPeerConnection() {
+                pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+                pc.onicecandidate = (e) => {
+                    if (e.candidate) {
+                        conn.invoke('SendWebRtcSignal', threadId, 'ice', JSON.stringify(e.candidate)).catch(() => {});
+                    }
+                };
+                pc.ontrack = (e) => {
+                    const rv = document.getElementById('remoteVideo');
+                    if (rv && e.streams && e.streams[0]) {
+                        rv.srcObject = e.streams[0];
+                        if (activeCallType === 'video') {
+                            rv.classList.remove('d-none');
+                            document.getElementById('audioCallAvatarStage')?.classList.add('d-none');
+                        }
+                    }
+                    startCallTimer();
+                };
+                if (localStream) {
+                    localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+                }
+            }
+
+            async function openCallMedia(type) {
+                activeCallType = type === 'video' ? 'video' : 'audio';
+                const overlay = document.getElementById('wayferCallOverlay');
+                const lv = document.getElementById('localVideo');
+                const rv = document.getElementById('remoteVideo');
+                const stage = document.getElementById('audioCallAvatarStage');
+                const lbl = document.getElementById('callStatusLabel');
+                if (overlay) overlay.classList.remove('d-none');
+                if (lbl) lbl.textContent = activeCallType === 'video' ? 'Video calling...' : 'Audio calling...';
+                if (rv) rv.classList.add('d-none');
+                if (stage) stage.classList.remove('d-none');
+
+                try {
+                    localStream = await navigator.mediaDevices.getUserMedia({
+                        audio: true,
+                        video: activeCallType === 'video'
+                    });
+                    if (lv && activeCallType === 'video') {
+                        lv.srcObject = localStream;
+                        lv.classList.remove('d-none');
+                    } else if (lv) {
+                        lv.classList.add('d-none');
+                    }
+                } catch (_) {
+                    if (lbl) lbl.textContent = 'Microphone/Camera permission denied';
+                }
+            }
+
+            window.startWayferCall = async function (type) {
+                await openCallMedia(type);
+                await createPeerConnection();
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                conn.invoke('StartCall', threadId, activeCallType).catch(() => {});
+                conn.invoke('SendWebRtcSignal', threadId, 'offer', JSON.stringify(offer)).catch(() => {});
+            };
+
+            window.acceptIncomingCall = async function () {
+                if (!pendingIncomingCall) return;
+                document.getElementById('incomingCallBanner')?.classList.add('d-none');
+                await openCallMedia(pendingIncomingCall.callType);
+                await createPeerConnection();
+                if (pendingIncomingCall.offer) {
+                    await pc.setRemoteDescription(new RTCSessionDescription(pendingIncomingCall.offer));
+                    const answer = await pc.createAnswer();
+                    await pc.setLocalDescription(answer);
+                    conn.invoke('SendWebRtcSignal', threadId, 'answer', JSON.stringify(answer)).catch(() => {});
+                }
+                pendingIncomingCall = null;
+            };
+
+            window.declineIncomingCall = function () {
+                pendingIncomingCall = null;
+                document.getElementById('incomingCallBanner')?.classList.add('d-none');
+                conn.invoke('EndCall', threadId).catch(() => {});
+            };
+
+            window.endWayferCall = function () {
+                conn.invoke('EndCall', threadId).catch(() => {});
+                cleanupCallUi();
+            };
+
+            function cleanupCallUi() {
+                clearInterval(callTimerInterval);
+                if (pc) { pc.close(); pc = null; }
+                if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+                document.getElementById('wayferCallOverlay')?.classList.add('d-none');
+                document.getElementById('incomingCallBanner')?.classList.add('d-none');
+                document.getElementById('localVideo')?.classList.add('d-none');
+                document.getElementById('remoteVideo')?.classList.add('d-none');
+            }
+
+            window.toggleCallMic = function () {
+                if (!localStream) return;
+                const track = localStream.getAudioTracks()[0];
+                if (track) {
+                    track.enabled = !track.enabled;
+                    document.getElementById('toggleMicBtn')?.classList.toggle('is-active', !track.enabled);
+                }
+            };
+
+            window.toggleCallCam = function () {
+                if (!localStream) return;
+                const track = localStream.getVideoTracks()[0];
+                if (track) {
+                    track.enabled = !track.enabled;
+                    document.getElementById('toggleCamBtn')?.classList.toggle('is-active', !track.enabled);
+                }
+            };
+
+            conn.on('IncomingCall', (info) => {
+                if (!info || info.callerId === currentUserId) return;
+                pendingIncomingCall = { callType: info.callType || 'audio', offer: null };
+                const b = document.getElementById('incomingCallBanner');
+                const t = document.getElementById('incomingCallTitle');
+                const s = document.getElementById('incomingCallSub');
+                if (t) t.textContent = `${info.callerName || 'Wayfriend'} is calling`;
+                if (s) s.textContent = info.callType === 'video' ? 'Incoming Video Call' : 'Incoming Audio Call';
+                if (b) b.classList.remove('d-none');
+            });
+
+            conn.on('ReceiveWebRtcSignal', async (sig) => {
+                if (!sig || sig.senderId === currentUserId) return;
+                try {
+                    const data = JSON.parse(sig.payload);
+                    if (sig.signalType === 'offer') {
+                        if (!pendingIncomingCall) pendingIncomingCall = { callType: 'audio', offer: data };
+                        else pendingIncomingCall.offer = data;
+                    } else if (sig.signalType === 'answer' && pc) {
+                        await pc.setRemoteDescription(new RTCSessionDescription(data));
+                    } else if (sig.signalType === 'ice' && pc) {
+                        await pc.addIceCandidate(new RTCIceCandidate(data));
+                    }
+                } catch (_) { }
+            });
+
+            conn.on('CallEnded', () => cleanupCallUi());
+
+            conn.start().then(() => {
+                if (rideSessionId > 0) return conn.invoke('JoinRideGroup', rideSessionId);
+                if (isDirectMessage && otherUserId) return conn.invoke('JoinDmGroup', otherUserId);
+            }).catch(() => {});
+        }
+
+        window.toggleLocationDrawer = function () {
+            document.getElementById('locationShareDrawer')?.classList.toggle('d-none');
+        };
+
+        window.sendCurrentLocationMsg = function () {
+            const sendCoords = async (lat, lng) => {
+                const fd = new FormData();
+                fd.append('id', threadId);
+                fd.append('content', `📍 Current Location (${lat.toFixed(5)}, ${lng.toFixed(5)}): https://www.openstreetmap.org/?mlat=${lat.toFixed(5)}&mlon=${lng.toFixed(5)}#map=17/${lat.toFixed(5)}/${lng.toFixed(5)}`);
+                await sendPayload(fd);
+                document.getElementById('locationShareDrawer')?.classList.add('d-none');
+            };
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => sendCoords(pos.coords.latitude, pos.coords.longitude),
+                    () => sendCoords(14.5995, 121.0114),
+                    { timeout: 5000 }
+                );
+            } else {
+                sendCoords(14.5995, 121.0114);
+            }
+        };
+
+        window.startZoomCall = async function (callType) {
+            const fd = new FormData();
+            fd.append('id', threadId);
+            fd.append('callType', callType || 'video');
+            try {
+                const res = await fetch('/Messages/StartZoomCall', { method: 'POST', body: fd });
+                const data = await res.json();
+                if (data.ok && (data.startUrl || data.joinUrl)) {
+                    const url = data.startUrl || data.joinUrl;
+                    window.open(url, '_blank', 'noopener');
+                    if (window.showWaferToast) window.showWaferToast(`Zoom ${callType === 'audio' ? 'Voice' : 'Video'} Call created!`);
+                } else if (typeof window.startWayferCall === 'function') {
+                    window.startWayferCall(callType || 'video');
+                    if (window.showWaferToast) window.showWaferToast('Starting live Wayfer call...');
+                } else {
+                    if (window.showWaferToast) window.showWaferToast(data.error || 'Unable to start call.');
+                }
+            } catch (_) {
+                if (typeof window.startWayferCall === 'function') window.startWayferCall(callType || 'video');
+            }
+        };
+
+        const chatMembersForMentions = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Members.Select(m => new { m.FullName, m.FirstName, m.Initials, m.AvatarUrl })));
+
+        window.applyCmdSuggestion = function (textToInsert) {
+            const inp = document.getElementById('chatInput');
+            const pop = document.getElementById('chatCmdPopover');
+            if (!inp) return;
+            const val = inp.value || '';
+            const lastAt = val.lastIndexOf('@@');
+            const lastSlash = val.lastIndexOf('/');
+            if (textToInsert.startsWith('@@') && lastAt >= 0) {
+                inp.value = val.slice(0, lastAt) + textToInsert + ' ';
+            } else if (textToInsert.startsWith('/') && lastSlash >= 0) {
+                inp.value = val.slice(0, lastSlash) + textToInsert + ' ';
+            } else {
+                inp.value = textToInsert + ' ';
+            }
+            if (pop) pop.classList.add('d-none');
+            inp.focus();
+        };
+
+        document.getElementById('chatInput')?.addEventListener('input', (e) => {
+            const val = e.target.value || '';
+            const pop = document.getElementById('chatCmdPopover');
+            if (!pop) return;
+            const lastWord = val.split(/\s+/).pop() || '';
+            if (lastWord.startsWith('@@')) {
+                const q = lastWord.slice(1).toLowerCase();
+                const matches = chatMembersForMentions.filter(m => m.FullName.toLowerCase().includes(q));
+                const items = matches.map(m => `
+                    <button type="button" class="wf-cmd-item" onclick="applyCmdSuggestion('@@${m.FirstName}')">
+                        <span class="wf-avatar flex-shrink-0" style="width:28px;height:28px;min-width:28px;max-width:28px;min-height:28px;max-height:28px;font-size:10px;background:#823919;">
+                            ${m.AvatarUrl ? `<img src="${m.AvatarUrl}" alt="" onerror="this.remove();" />` : ''}
+                            <span class="wf-avatar-initials">${m.Initials}</span>
+                        </span>
+                        <span class="small fw-semibold">${m.FullName}</span>
+                    </button>`).join('');
+                pop.innerHTML = items + `
+                    <button type="button" class="wf-cmd-item" onclick="applyCmdSuggestion('@@everyone')">
+                        <span class="wf-app-pill-icon" style="width:28px;height:28px;font-size:0.8rem;"><i class="bi bi-people-fill"></i></span>
+                        <div><div class="small fw-bold">Everyone</div><div class="text-muted" style="font-size:0.65rem;">Mention everyone in this chat</div></div>
+                    </button>`;
+                pop.classList.remove('d-none');
+            } else if (lastWord.startsWith('/')) {
+                pop.innerHTML = `
+                    <button type="button" class="wf-cmd-item" onclick="applyCmdSuggestion('/silent')">
+                        <span class="wf-app-pill-icon" style="width:28px;height:28px;font-size:0.8rem;"><i class="bi bi-bell-slash-fill"></i></span>
+                        <div><div class="small fw-bold">Silent</div><div class="text-muted" style="font-size:0.65rem;">Send message without a notification</div></div>
+                    </button>`;
+                pop.classList.remove('d-none');
+            } else {
+                pop.classList.add('d-none');
+            }
+        });
+
+        if (rideSessionId > 0) {
+            setInterval(async () => {
+                try {
+                    const res = await fetch('/Messages/PingInactivity?id=' + encodeURIComponent('@Model.Id'), { method: 'POST' });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.expired) {
+                            const b = document.getElementById('chatExpiredBanner');
+                            if (b) { b.textContent = data.message || 'Chat expired. Users inactive.'; b.classList.remove('d-none'); }
+                            document.getElementById('chatInput')?.setAttribute('disabled', 'disabled');
+                        }
+                    }
+                } catch (_) { }
+            }, 30000);
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const formData = new FormData(form);
+            input.value = '';
+            await sendPayload(formData);
+        });
+
+        ['chatCameraInput', 'chatImageInput', 'chatFileInput'].forEach(id => {
+            document.getElementById(id)?.addEventListener('change', async (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const fd = new FormData(form);
+                fd.set('attachment', file);
+                fd.set('attachmentType', id === 'chatFileInput' ? 'file' : 'image');
+                e.target.value = '';
+                await sendPayload(fd);
+            });
+        });
+
+        // Voice Message Recording (MediaRecorder)
+        (function () {
+            const recBtn = document.getElementById('voiceRecordBtn');
+            const bar = document.getElementById('voiceRecordingBar');
+            const timerEl = document.getElementById('voiceTimer');
+            const cancelBtn = document.getElementById('cancelVoiceBtn');
+            const sendBtn = document.getElementById('sendVoiceBtn');
+            if (!recBtn || !navigator.mediaDevices) return;
+
+            let recorder = null, chunks = [], stream = null, timerId = null, seconds = 0, shouldSend = false;
+
+            function stopStream() {
+                clearInterval(timerId);
+                if (stream) stream.getTracks().forEach(t => t.stop());
+                stream = null;
+                bar.classList.add('d-none');
+                bar.classList.remove('d-flex');
+            }
+
+            recBtn.addEventListener('click', async () => {
+                if (recorder && recorder.state === 'recording') return;
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    chunks = []; shouldSend = false; seconds = 0; timerEl.textContent = '0:00';
+                    recorder = new MediaRecorder(stream);
+                    recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+                    recorder.onstop = async () => {
+                        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+                        stopStream();
+                        if (shouldSend && blob.size > 0) {
+                            const fd = new FormData(form);
+                            fd.set('attachment', blob, `voice-${Date.now()}.webm`);
+                            fd.set('attachmentType', 'audio');
+                            await sendPayload(fd);
+                        }
+                    };
+                    recorder.start();
+                    bar.classList.remove('d-none');
+                    bar.classList.add('d-flex');
+                    timerId = setInterval(() => {
+                        seconds++;
+                        timerEl.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+                    }, 1000);
+                } catch (_) {
+                    if (window.showWaferToast) window.showWaferToast('Microphone permission denied.');
+                }
+            });
+
+            cancelBtn?.addEventListener('click', () => {
+                shouldSend = false;
+                if (recorder && recorder.state === 'recording') recorder.stop();
+                else stopStream();
+            });
+            sendBtn?.addEventListener('click', () => {
+                shouldSend = true;
+                if (recorder && recorder.state === 'recording') recorder.stop();
+            });
+        })();
+    </script>
+}

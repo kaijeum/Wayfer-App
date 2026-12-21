@@ -1,0 +1,1176 @@
+@model List<Wafer.Services.RidePartyItem>
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Find Your Wafriends";
+    var selected = ViewBag.SelectedParty as Wafer.Services.RidePartyItem;
+    var query = ViewBag.SearchQuery as string ?? "";
+    var pickup = ViewBag.Pickup as string ?? "Anonas St, Sta. Mesa, Manila";
+    var pickupLat = (double)(ViewBag.PickupLat ?? 14.5995);
+    var pickupLng = (double)(ViewBag.PickupLng ?? 121.0114);
+    var destination = ViewBag.Destination as string ?? "Sampaloc, Manila";
+    var destLat = (double)(ViewBag.DestLat ?? 14.6095);
+    var destLng = (double)(ViewBag.DestLng ?? 120.9917);
+    var radiusKm = (double)(ViewBag.RadiusKm ?? 1.8);
+    var defaultRadiusKm = (double)(ViewBag.DefaultRadiusKm ?? 1.8);
+    var fare4 = ViewBag.Fare4 as Wafer.Services.GrabFareEstimate;
+    var fare6 = ViewBag.Fare6 as Wafer.Services.GrabFareEstimate;
+    var genderPref = ViewBag.GenderPreference as string ?? "Anyone";
+    var currentUserGender = ViewBag.CurrentUserGender as string ?? "";
+
+    var partiesJson = JsonSerializer.Serialize(Model.Select(p => new
+    {
+        id = p.Id,
+        hostId = p.HostId,
+        hostName = p.HostName,
+        hostInitials = p.HostInitials,
+        hostAvatarUrl = p.HostAvatarUrl,
+        hostMbti = p.HostMbti,
+        origin = p.Origin,
+        originLat = p.OriginLat,
+        originLng = p.OriginLng,
+        destination = p.Destination,
+        destLat = p.DestLat,
+        destLng = p.DestLng,
+        vehicleLabel = p.VehicleLabel,
+        seaterTier = p.SeaterTier,
+        occupiedSeats = p.OccupiedSeats,
+        distanceLabel = p.DistanceLabel,
+        distanceMeters = p.DistanceMeters,
+        proximityMinutes = p.ProximityMinutes,
+        proximityLabel = p.ProximityLabel,
+        inRadius = p.InRadius,
+        isCompatible = p.IsCompatible,
+        incompatibilityReason = p.IncompatibilityReason,
+        badgeText = p.BadgeText,
+        isUrgent = p.IsUrgent,
+        seatsAvailable = p.SeatsAvailable,
+        estimatedFare = p.EstimatedFare,
+        peakHighFare = p.PeakHighFare,
+        splitFare = p.SplitFare,
+        splitFareHigh = p.SplitFareHigh,
+        departureLabel = p.DepartureLabel,
+        departureTimeUtc = p.DepartureTimeUtc,
+        bookingUrgency = p.BookingUrgency,
+        requiresHostApproval = p.RequiresHostApproval,
+        partyCode = p.PartyCode,
+        takenSeats = p.TakenSeats,
+        members = p.Members.Select(m => new
+        {
+            userId = m.UserId,
+            fullName = m.FullName,
+            firstName = m.FirstName,
+            initials = m.Initials,
+            avatarUrl = m.AvatarUrl,
+            destination = m.Destination,
+            mbti = m.Mbti,
+            gender = m.Gender,
+            genderPreference = m.GenderPreference,
+            seat = m.Seat,
+            isHost = m.IsHost,
+            avatarBg = m.AvatarBg
+        }),
+        preference = p.Preference,
+        notes = p.Notes,
+        joined = p.Joined,
+        isHost = p.IsHost
+    }));
+}
+
+<div class="wafer-animate-in pb-3">
+    <!-- Top Sub-navigation Tabs -->
+    <div class="wafer-subtab-bar mb-3">
+        <a asp-controller="Rides" asp-action="Discover" class="wafer-subtab active">Discover</a>
+        <a asp-controller="Rides" asp-action="MyParty" class="wafer-subtab">My party</a>
+        <a asp-controller="Account" asp-action="Profile" class="wafer-subtab">Profile</a>
+    </div>
+
+    @if (ViewBag.ActiveSessionId != null)
+    {
+        <a asp-controller="Rides" asp-action="MyParty" asp-route-id="@ViewBag.ActiveSessionId"
+           class="wf-live-activity-pill d-flex align-items-center justify-content-between gap-2 mb-3 text-decoration-none wafer-tap">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+                <span class="wafer-live-dot flex-shrink-0"></span>
+                <span class="fw-bold text-truncate" style="font-size:0.74rem;color:#FFF8EC;">
+                    Active Session #@ViewBag.ActiveSessionCode &bull; @ViewBag.ActiveSessionStatus
+                </span>
+            </div>
+            <span class="badge rounded-pill" style="background:#FFF8EC;color:var(--wafer-dark);font-size:0.65rem;">View &rarr;</span>
+        </a>
+    }
+
+    <!-- Header -->
+    <header class="d-flex align-items-end justify-content-between gap-2 mb-2">
+        <div>
+            <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
+            <h1 class="wafer-page-title mb-0" style="font-size:1.42rem;">Find your Wayfriends</h1>
+            <p class="wafer-page-subtitle mb-0">A shared ride. A new connection.</p>
+        </div>
+    </header>
+
+    <!-- Calm Reference Search & Host Bar ("Where are you going?" | "+ Host a party") -->
+    <div class="d-flex align-items-center gap-2 mb-3">
+        <form asp-controller="Rides" asp-action="Discover" method="get"
+              class="wafer-search-pill d-flex align-items-center gap-2 flex-grow-1 py-2 px-3">
+            <i class="bi bi-search text-muted small"></i>
+            <input type="text"
+                   name="q"
+                   id="partyKeywordInput"
+                   value="@query"
+                   class="form-control border-0 bg-transparent shadow-none p-0 small"
+                   placeholder="Where are you going?" />
+        </form>
+        <a asp-controller="Rides" asp-action="Create"
+           class="btn btn-wafer-dark rounded-pill px-3 py-2 small flex-shrink-0 wafer-tap fw-semibold"
+           style="font-size: 0.78rem;">
+            + Host a party
+        </a>
+    </div>
+    <!-- Instant Party (auto-match) -->
+    @if (TempData["InstantNoMatch"] != null)
+    {
+        <div class="wf-nomatch-card mb-3 wafer-animate-in" id="instantNoMatchCard">
+            <button type="button" class="btn-close wf-nomatch-close" aria-label="Dismiss" onclick="document.getElementById('instantNoMatchCard').remove()"></button>
+            <img src="~/images/icons/no-wayfriends.png" alt="No matches found" class="wf-wayfriend-sad-anim" style="width:92px;height:auto;" />
+            <div class="fw-bold mt-1" style="font-size:0.95rem;color:var(--wafer-dark);">No existing matches to be paired</div>
+            <p class="text-muted mb-2" style="font-size:0.74rem;">You're in the Instant Party queue. Once 4 Wayfriends pick Instant Party, the first 4 are paired automatically.</p>
+            <div class="wf-queue-pill mb-2"><i class="bi bi-people-fill me-1"></i><span id="instantQueueCount">Waiting 1/4</span></div>
+            <div class="d-flex justify-content-center gap-2">
+                <form asp-controller="Rides" asp-action="InstantCancel" method="post" class="m-0">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold" style="font-size:0.74rem;color:var(--wafer-dark);">Leave queue</button>
+                </form>
+                <a asp-controller="Rides" asp-action="Create" class="btn btn-wafer-dark btn-sm rounded-pill px-3 fw-bold wafer-tap" style="font-size:0.74rem;">+ Host a party</a>
+            </div>
+        </div>
+        <script>
+            (function () {
+                async function poll() {
+                    try {
+                        var r = await fetch('/Rides/InstantStatus', { credentials: 'same-origin', cache: 'no-store' });
+                        var d = await r.json();
+                        if (d.state === 'matched') { window.location.href = d.url; return; }
+                        if (d.state === 'queued') { var el = document.getElementById('instantQueueCount'); if (el) el.textContent = 'Waiting ' + d.count + '/' + d.needed; }
+                        else if (d.state === 'idle') { var c = document.getElementById('instantNoMatchCard'); if (c) c.remove(); return; }
+                    } catch (e) {}
+                    setTimeout(poll, 3000);
+                }
+                setTimeout(poll, 2000);
+            })();
+        </script>
+    }
+    <form asp-controller="Rides" asp-action="InstantMatch" method="post" class="mb-3 wafer-animate-in">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="wf-instant-card wafer-tap">
+            <span class="wf-instant-icon"><i class="bi bi-lightning-charge-fill"></i></span>
+            <span class="flex-grow-1 text-start min-w-0">
+                <span class="wf-instant-title">Instant Party</span>
+                <span class="wf-instant-sub">Auto-match with nearby Wayfriends on your route</span>
+            </span>
+            <i class="bi bi-chevron-right wf-instant-chevron"></i>
+        </button>
+    </form>
+
+    <!-- Matching Preference Filter Pills (Saved to DB) -->
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="genderPrefPillsBar">
+        @Html.AntiForgeryToken()
+        @foreach (var prefOpt in new[] { "Anyone", "Same sex as you", "Same age as you" })
+        {
+            var isActive = string.Equals(genderPref, prefOpt, StringComparison.OrdinalIgnoreCase);
+            var pillLabel = prefOpt == "Same age as you" ? "Same age bracket" : prefOpt;
+            <button type="button"
+                    class="btn btn-sm rounded-pill px-3 py-1 fw-semibold wafer-tap wf-pref-pill @(isActive ? "is-active" : "")"
+                    data-pref="@prefOpt"
+                    aria-pressed="@(isActive ? "true" : "false")"
+                    onclick="selectGenderPreferencePill('@prefOpt')">
+                @pillLabel
+            </button>
+        }
+    </div>
+
+    <!-- Hidden Route Coordinates for NearbyParties & Map -->
+    <input type="hidden" id="discPickupLat" value="@pickupLat" />
+    <input type="hidden" id="discPickupLng" value="@pickupLng" />
+    <input type="hidden" id="discDestLat" value="@destLat" />
+    <input type="hidden" id="discDestLng" value="@destLng" />
+
+    <!-- Compact Apple Route Summary & Party Code Bar -->
+    <div class="d-flex flex-column gap-2 mb-3">
+        <div class="wf-route-summary-pill d-flex align-items-center justify-content-between gap-2">
+            <button type="button"
+                    class="btn btn-link p-0 text-decoration-none d-flex align-items-center gap-2 min-w-0 flex-grow-1 text-start"
+                    style="color:inherit;"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#discoverRouteCollapse"
+                    aria-expanded="false">
+                <span class="wf-code-icon" style="background:rgba(28,139,75,0.14);color:#1C8B4B;"><i class="bi bi-map-fill"></i></span>
+                <span class="min-w-0 flex-grow-1">
+                    <span class="d-block fw-bold text-truncate" style="font-size:0.76rem;color:var(--wafer-dark);">
+                        @(string.IsNullOrWhiteSpace(pickup) ? "Set pickup" : pickup) &rarr; @(string.IsNullOrWhiteSpace(destination) ? "Set destination" : destination)
+                    </span>
+                    <span class="d-block text-muted" style="font-size:0.68rem;">
+                        <span id="routeSummaryMini">@(fare4?.DistanceKm.ToString("0.1") ?? "2.6") km &bull; ~@(fare4?.DurationMinutes ?? 10)m</span>
+                        &bull; Est. <strong id="compactFareLabel" style="color:var(--wafer-brown);">₱@(fare4?.SplitFare.ToString("0") ?? "28")–₱@(fare4?.SplitFareHigh.ToString("0") ?? "36")</strong>/pax
+                    </span>
+                </span>
+                <span class="badge rounded-pill flex-shrink-0" style="background:var(--wafer-peach);color:var(--wafer-dark);font-size:0.66rem;">
+                    Map &amp; Fare <i class="bi bi-chevron-down ms-1"></i>
+                </span>
+            </button>
+        </div>
+
+        <div class="wf-compact-code-bar">
+            <form asp-controller="Rides" asp-action="JoinByCode" method="post"
+                  class="d-flex align-items-center justify-content-between gap-2 w-100">
+                @Html.AntiForgeryToken()
+                <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                    <span class="wf-code-icon"><i class="bi bi-ticket-perforated-fill"></i></span>
+                    <input type="text" name="partyCode" maxlength="12"
+                           class="form-control form-control-sm border-0 bg-transparent shadow-none p-0 fw-bold text-uppercase"
+                           style="font-size: 0.76rem; letter-spacing: 0.04em;"
+                           placeholder="Enter code only" required />
+                </div>
+                <button type="submit" class="wf-code-go wafer-tap" aria-label="Join with code" title="Join"><i class="bi bi-arrow-right"></i></button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Collapsible Map, Route Editor & Fare Estimate -->
+    <div class="collapse mb-3" id="discoverRouteCollapse">
+        <!-- Pickup (A) & Destination (B) Autocomplete Card -->
+        <section class="wafer-glass rounded-4 p-3 mb-3 position-relative" style="z-index: 30;">
+            <div class="d-flex flex-column gap-2">
+                <div class="position-relative" id="discPickupHost">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="wafer-route-badge is-a">A</span>
+                        <input type="text" id="discPickupInput" value="@pickup" autocomplete="off"
+                               class="form-control wafer-sand-input py-2 small fw-semibold"
+                               placeholder="Pickup location..." />
+                        <button type="button" id="discGpsBtn" class="btn btn-sm wafer-icon-btn flex-shrink-0" title="Use current GPS">
+                            <i class="bi bi-crosshair"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="position-relative" id="discDestHost">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="wafer-route-badge is-b">B</span>
+                        <input type="text" id="discDestInput" value="@destination" autocomplete="off"
+                               class="form-control wafer-sand-input py-2 small fw-semibold"
+                               placeholder="Where are you going?" />
+                        <button type="button" id="discSwapBtn" class="btn btn-sm wafer-icon-btn flex-shrink-0" title="Swap A and B">
+                            <i class="bi bi-arrow-down-up"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Edit Radius Toolbar -->
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3 pt-2 border-top"
+                 style="border-color: var(--glass-hairline) !important;">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="wafer-radius-pill" id="radiusBadge">
+                        <i class="bi bi-bullseye me-1"></i>
+                        <span id="radiusValueText">@radiusKm.ToString("0.0") km</span>
+                        <span id="radiusModeTag" class="opacity-75 ms-1">(Auto)</span>
+                    </span>
+                </div>
+
+                <button type="button" id="toggleEditRadiusBtn"
+                    class="btn btn-sm rounded-pill px-3 fw-bold wafer-tap"
+                    style="background: var(--wafer-peach); color: var(--wafer-dark); font-size: 0.74rem;">
+                <i class="bi bi-sliders2 me-1"></i>Edit Radius
+            </button>
+        </div>
+
+        <!-- Collapsible Edit Radius Drawer -->
+        <div id="editRadiusPanel" class="wafer-radius-drawer d-none mt-3 pt-3 border-top"
+             style="border-color: var(--glass-hairline) !important;">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small fw-bold">Search Radius for Wafriends</span>
+                <button type="button" id="resetAutoRadiusBtn" class="btn btn-link p-0 small fw-bold text-decoration-none" style="color: var(--wafer-accent); font-size: 0.74rem;">
+                    Reset to Auto (<span id="autoRadiusHint">@defaultRadiusKm.ToString("0.0")</span> km)
+                </button>
+            </div>
+            <input type="range" id="radiusSlider" class="form-range wafer-range"
+                   min="0.5" max="15.0" step="0.1" value="@radiusKm.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)" />
+            <div class="d-flex flex-wrap gap-1 mt-2">
+                <button type="button" class="wafer-radius-chip" data-km="1.5">1.5 km</button>
+                <button type="button" class="wafer-radius-chip" data-km="2.0">2.0 km</button>
+                <button type="button" class="wafer-radius-chip" data-km="3.5">3.5 km</button>
+                <button type="button" class="wafer-radius-chip" data-km="5.0">5.0 km</button>
+                <button type="button" class="wafer-radius-chip" data-km="8.0">8.0 km</button>
+                <button type="button" class="wafer-radius-chip" data-km="12.0">12.0 km</button>
+            </div>
+            <div class="text-muted mt-2" style="font-size: 0.7rem;">
+                <i class="bi bi-info-circle me-1"></i>Default is 1.5–2.0 km and widens automatically as trip distance grows.
+            </div>
+        </div>
+    </section>
+
+    <!-- REAL INTERACTIVE LEAFLET.JS MAP WITH GOOGLE-MAPS-STYLE TRACKERS -->
+    <section class="wafer-leaflet-shell mb-3 wafer-animate-in wafer-delay-1" id="discoverMapShell">
+        <!-- Top Map HUD: Tap Mode + Layers -->
+        <div class="wafer-map-hud-top">
+            <div class="wafer-map-tap-group" role="group" aria-label="Map click mode">
+                <button type="button" class="wafer-tap-mode active" data-mode="auto">Tap: Menu</button>
+                <button type="button" class="wafer-tap-mode" data-mode="pickup">Pin A</button>
+                <button type="button" class="wafer-tap-mode" data-mode="dest">Pin B</button>
+            </div>
+            <div class="d-flex gap-1">
+                <select id="discMapLayerSelect" class="wafer-map-layer-select" aria-label="Map layer">
+                    <option value="street">Street</option>
+                    <option value="osm">OSM</option>
+                    <option value="satellite">Satellite</option>
+                    <option value="night">Night</option>
+                </select>
+                <button type="button" id="discExpandMapBtn" class="wafer-hud-btn" title="Expand map">
+                    <i class="bi bi-arrows-fullscreen"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Leaflet Map Container -->
+        <div id="discoverLeafletMap" class="wafer-leaflet-canvas" style="height: 290px;"></div>
+
+        <!-- Bottom Map HUD: Tracker Toggles & Google-style Zoom/GPS/Fit Controls -->
+        <div class="wafer-map-hud-bottom">
+            <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="wafer-tracker-chip active" data-tracker="wayfriends">
+                    <i class="bi bi-people-fill me-1"></i>Wayfriends
+                </button>
+            </div>
+            <div class="d-flex gap-1">
+                <button type="button" id="discZoomInBtn" class="wafer-hud-btn" title="Zoom in"><i class="bi bi-plus-lg"></i></button>
+                <button type="button" id="discZoomOutBtn" class="wafer-hud-btn" title="Zoom out"><i class="bi bi-dash-lg"></i></button>
+                <button type="button" id="discFitRouteBtn" class="wafer-hud-btn" title="Fit route A to B"><i class="bi bi-signpost-split"></i></button>
+                <button type="button" id="discLocateBtn" class="wafer-hud-btn is-accent" title="Locate me"><i class="bi bi-crosshair"></i></button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ESTIMATED GRAB FARE & SPLIT SAVINGS CARD -->
+    <section class="wafer-fare-card mb-3 wafer-animate-in wafer-delay-2" id="discoverFareCard">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="wafer-brand-tag" style="letter-spacing: 0.08em;">GRAB ESTIMATE</span>
+                    <span class="badge rounded-pill text-bg-light border small" id="fareTripMeta" style="font-size:0.66rem;">
+                        @(fare4?.DistanceKm.ToString("0.0") ?? "2.6") km &bull; ~@(fare4?.DurationMinutes ?? 10) mins
+                    </span>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mt-1 flex-wrap">
+                    <span class="h4 fw-bold mb-0" id="fareSplitMain">₱@(fare4?.SplitFare.ToString("0") ?? "28")–₱@(fare4?.SplitFareHigh.ToString("0") ?? "36")</span>
+                    <span class="small text-muted">/ wayfriend</span>
+                    <span class="wafer-save-pill" id="fareSavePill">Save ₱@(fare4?.SoloSavings.ToString("0") ?? "84")</span>
+                </div>
+            </div>
+
+            <div class="wafer-tier-toggle" role="group" aria-label="Vehicle tier">
+                <button type="button" class="wafer-tier-btn active" data-tier="4">4-Seater</button>
+                <button type="button" class="wafer-tier-btn" data-tier="6">6-Seater</button>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center justify-content-between small pt-2 border-top"
+             style="border-color: var(--glass-hairline) !important; font-size: 0.74rem;">
+            <span class="text-muted">
+                Full GrabCar Est.: <strong class="text-dark" id="fareTotalMain">₱@(fare4?.EstimatedTotal.ToString("0") ?? "134")</strong>
+                <span class="opacity-75" id="fareRangeMain">(₱@(fare4?.EstimatedTotal.ToString("0") ?? "134") – ₱@(fare4?.PeakHighTotal.ToString("0") ?? "158"))</span>
+            </span>
+            <button type="button" class="btn btn-link p-0 small fw-bold text-decoration-none"
+                    style="color: var(--wafer-brown); font-size: 0.72rem;"
+                    data-bs-toggle="collapse" data-bs-target="#fareBreakdownCollapse">
+                Breakdown <i class="bi bi-chevron-down"></i>
+            </button>
+        </div>
+
+        <div class="collapse mt-2" id="fareBreakdownCollapse">
+            <div class="p-2 rounded-3 small d-flex flex-column gap-1" style="background: rgba(130, 57, 25, 0.06); font-size: 0.72rem;">
+                <div class="d-flex justify-content-between"><span>GrabCar Flag-down Base</span><strong id="fbBase">₱@(fare4?.BaseFare.ToString("0") ?? "65")</strong></div>
+                <div class="d-flex justify-content-between"><span>Distance Rate (<span id="fbRateKm">₱15/km</span>)</span><strong id="fbDist">₱@(fare4?.DistanceFee.ToString("0") ?? "39")</strong></div>
+                <div class="d-flex justify-content-between"><span>Traffic &amp; Time (<span id="fbRateMin">₱2.00/min</span>)</span><strong id="fbTime">₱@(fare4?.TimeFee.ToString("0") ?? "20")</strong></div>
+                <div class="d-flex justify-content-between"><span>Platform &amp; Booking Fee</span><strong id="fbBook">₱@(fare4?.BookingFee.ToString("0") ?? "10")</strong></div>
+            </div>
+        </div>
+        </section>
+    </div>
+
+    <!-- Nearby Parties Header + Manual Refresh Button -->
+    <div class="d-flex align-items-center justify-content-between mb-2 px-1">
+        <div class="d-flex align-items-center gap-2">
+            <h2 class="h6 fw-bold mb-0">Nearby parties</h2>
+            <button type="button" id="refreshPartiesBtn"
+                    class="btn btn-sm rounded-circle p-0 wafer-tap"
+                    title="Refresh nearby parties"
+                    style="width:28px;height:28px;background:var(--glass-bg-strong);border:1px solid var(--glass-border);display:inline-flex;align-items:center;justify-content:center;">
+                <i class="bi bi-arrow-clockwise small"></i>
+            </button>
+        </div>
+        <span class="small text-muted fw-semibold" id="partyCountLabel">@Model.Count available</span>
+    </div>
+
+    <!-- Party Cards List (Dynamic + Server Seeded) -->
+    <div class="d-flex flex-column gap-2 mb-3" id="partiesListContainer">
+        @foreach (var party in Model)
+        {
+            var isSelected = selected != null && selected.Id == party.Id;
+            var blocked = !party.InRadius || !party.IsCompatible;
+            <button type="button"
+                    class="wafer-party-card wf-party-card-v2 wafer-tap @(isSelected ? "is-selected" : "") @(blocked ? "opacity-50" : "")"
+                    data-party-id="@party.Id"
+                    onclick="selectPartyById(@party.Id, this)">
+                <div class="d-flex align-items-center justify-content-between gap-2 w-100">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <partial name="_Avatar" model="new Wafer.Services.AvatarModel(party.HostAvatarUrl, party.HostName, 38, party.HostId)" />
+                        <div class="min-w-0">
+                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                <span class="fw-bold small text-truncate">@party.HostName</span>
+                                @if (!party.InRadius)
+                                {
+                                    <span class="badge rounded-pill text-bg-light border" style="font-size:0.6rem;">Outside radius</span>
+                                }
+                                else if (!party.IsCompatible)
+                                {
+                                    <span class="badge rounded-pill text-bg-light border" style="font-size:0.6rem;">@(party.IncompatibilityReason ?? "Incompatible")</span>
+                                }
+                            </div>
+                            <div class="wafer-distance-label" style="font-size:0.68rem;">
+                                @party.DistanceLabel &bull;
+                                <span data-departure-utc="@party.DepartureTimeUtc" data-urgency="@party.BookingUrgency">@party.DepartureLabel</span>
+                            </div>
+                        </div>
+                    </div>
+                    <span class="wafer-status-badge flex-shrink-0 @(party.IsUrgent ? "urgent" : "upcoming")">
+                        @(party.Joined ? "JOINED" : party.BadgeText)
+                    </span>
+                </div>
+
+                <div class="wf-party-route-box d-flex flex-column gap-1 w-100">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="wf-party-dot is-origin"></span>
+                        <span class="small fw-semibold text-truncate" style="font-size:0.75rem;">@party.Origin</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="wf-party-dot is-dest"></span>
+                        <span class="small fw-bold text-truncate" style="font-size:0.78rem; color: var(--wafer-dark);">@party.Destination</span>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap w-100">
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                        <span class="wf-party-seater-pill">
+                            <i class="bi bi-car-front-fill"></i>@party.SeaterTier-Seater Grab
+                        </span>
+                        <span class="wf-party-price-tag">
+                            ₱@party.SplitFare.ToString("0")<span class="fw-semibold opacity-75" style="font-size:0.72rem;">/pax</span>
+                            <span class="opacity-75 fw-normal" style="font-size:0.68rem;">(₱@party.EstimatedFare.ToString("0"))</span>
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="wf-pfp-stack" title="@party.OccupiedSeats/@party.SeaterTier in match">
+                            @foreach (var m in party.Members.Take(4))
+                            {
+                                <partial name="_Avatar" model="new Wafer.Services.AvatarModel(m.AvatarUrl, m.FullName, 24, m.UserId)" />
+                            }
+                            @for (int s = 0; s < Math.Min(party.SeatsAvailable, 3); s++)
+                            {
+                                <span class="wf-pfp-empty-slot">+</span>
+                            }
+                        </div>
+                        <span class="fw-bold" style="font-size:0.7rem; color: var(--wafer-brown);">@party.OccupiedSeats/@party.SeaterTier</span>
+                    </div>
+                </div>
+            </button>
+        }
+    </div>
+
+    <!-- Compact Apple-Style Join Party Sheet -->
+    <div class="modal fade" id="partyPreviewModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 420px;">
+            <div class="modal-content rounded-4 border-0 wafer-glass-strong overflow-hidden" style="background:#FAF6F0;">
+                <div class="modal-header border-0 pb-2 px-3 pt-3">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <span class="wf-avatar wf-avatar-ring flex-shrink-0" id="drawerAvatarWrap" style="width:40px;height:40px;font-size:14px;background:linear-gradient(135deg,#CA7B42,#823919);">
+                            <span class="wf-avatar-initials" id="drawerInitials">@(selected?.HostInitials ?? "WF")</span>
+                        </span>
+                        <div class="min-w-0">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fw-bold small text-truncate" id="drawerHostName">@(selected?.HostName ?? "Wayfriend")</span>
+                                <span class="wafer-status-badge urgent" id="drawerBadge" style="font-size:0.6rem;">@(selected?.BadgeText ?? "URGENT")</span>
+                            </div>
+                            <div class="text-muted text-truncate" style="font-size:0.7rem;" id="drawerVehicle">
+                                @(selected?.DepartureLabel ?? "Leaving soon")
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close flex-shrink-0" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body px-3 pt-1 pb-3 d-flex flex-column gap-2">
+                    <!-- Apple 3-Cell Key Highlights (Seater, Price, Seats) -->
+                    <div class="wf-apple-stat-grid">
+                        <div class="wf-apple-stat-cell">
+                            <div class="text-muted" style="font-size:0.62rem;font-weight:700;letter-spacing:0.04em;">VEHICLE</div>
+                            <div class="fw-bold small" id="drawerSeaterStat">@(selected?.SeaterTier ?? 4)-Seater</div>
+                        </div>
+                        <div class="wf-apple-stat-cell">
+                            <div class="text-muted" style="font-size:0.62rem;font-weight:700;letter-spacing:0.04em;">SPLIT FARE</div>
+                            <div class="fw-bold small" style="color:var(--wafer-brown);" id="drawerPriceStat">₱@(selected?.SplitFare.ToString("0") ?? "34")/pax</div>
+                        </div>
+                        <div class="wf-apple-stat-cell">
+                            <div class="text-muted" style="font-size:0.62rem;font-weight:700;letter-spacing:0.04em;">MATCHED</div>
+                            <div class="fw-bold small" id="drawerOccupancyBadge">@(selected?.OccupiedSeats ?? 1)/@(selected?.SeaterTier ?? 4)</div>
+                        </div>
+                    </div>
+
+                    <!-- Compact Route Card -->
+                    <div class="wf-party-route-box d-flex flex-column gap-1">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <span class="wf-party-dot is-origin"></span>
+                            <span class="small fw-semibold text-truncate" style="font-size:0.74rem;" id="drawerOrigin">@(selected?.Origin ?? "")</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <span class="wf-party-dot is-dest"></span>
+                            <span class="small fw-bold text-truncate" style="font-size:0.76rem;color:var(--wafer-dark);" id="drawerDestination">@(selected?.Destination ?? "")</span>
+                        </div>
+                        <div class="d-flex align-items-center justify-content-between pt-1 mt-1 border-top" style="border-color:rgba(82,25,8,0.06) !important;">
+                            <span class="text-muted" style="font-size:0.68rem;" id="drawerDistance">@(selected?.DistanceLabel ?? "")</span>
+                            <a id="drawerProfileLink" asp-controller="Account" asp-action="Wayfriend" asp-route-id="@(selected?.HostId ?? "lovely")"
+                               class="fw-bold text-decoration-none" style="color:var(--wafer-brown);font-size:0.7rem;">
+                                Host Profile &rarr;
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Compact Wayfriends PFP Chips -->
+                    <div>
+                        <div class="text-muted fw-bold mb-1" style="font-size:0.66rem;letter-spacing:0.04em;">WAYFRIENDS IN PARTY</div>
+                        <div id="drawerMembersList" class="d-flex flex-wrap gap-1"></div>
+                    </div>
+
+                    <div class="d-none" id="drawerMbti"></div>
+                    <div class="text-muted" id="drawerNote" style="font-size:0.7rem;">@(selected?.Preference ?? "Anyone") &bull; @(selected?.Notes ?? "")</div>
+
+                    <form asp-controller="Rides" asp-action="JoinParty" method="post" id="joinPartyModalForm" class="d-flex flex-column gap-2 pt-1 border-top" style="border-color:rgba(82,25,8,0.08) !important;">
+                        <input type="hidden" name="id" id="drawerPartyId" value="@(selected?.Id ?? 1)" />
+                        <input type="hidden" name="seat" id="drawerChosenSeat" value="R2" />
+
+                        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                            <span class="wafer-field-label mb-0" style="font-size:0.7rem;">Pick Seat</span>
+                            <div class="d-flex flex-wrap gap-1" id="drawerSeatChips"></div>
+                        </div>
+
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <label class="wafer-field-label mb-0 flex-shrink-0" style="font-size:0.7rem;">Pay via</label>
+                            <select name="paymentMethod" class="form-select form-select-sm wafer-sand-input py-1" style="max-width:210px;font-size:0.76rem;">
+                                <option value="Wallet" selected>E-Wallet (₱@(((decimal)(ViewBag.WalletBalance ?? 0m)).ToString("N0")))</option>
+                                <option value="Cash">Cash on Ride</option>
+                            </select>
+                        </div>
+
+                        <div class="d-flex gap-2 pt-1">
+                            <button type="submit" id="drawerJoinBtn" class="btn wafer-primary-btn flex-grow-1 wafer-tap py-2" style="font-size:0.86rem;">
+                                Join Party
+                            </button>
+                            <a id="drawerChatBtn" asp-controller="Messages" asp-action="Chat" asp-route-id="ride-@(selected?.Id ?? 1)"
+                               class="btn btn-outline-dark rounded-pill px-3 d-flex align-items-center justify-content-center d-none fw-bold small">
+                                Chat
+                            </a>
+                        </div>
+                    </form>
+
+                    <!-- Host Cancel Party Action -->
+                    <form asp-controller="Rides" asp-action="CloseParty" method="post" id="drawerCancelPartyForm" class="d-none">
+                        <input type="hidden" name="id" id="drawerCancelPartyId" value="@(selected?.Id ?? 1)" />
+                        <input type="hidden" name="status" value="Cancelled" />
+                        <button type="submit" class="btn btn-danger rounded-pill w-100 py-2 fw-bold small wafer-tap">
+                            <i class="bi bi-x-circle me-1"></i>Cancel Party
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script>
+        (function () {
+            let partiesData = @Html.Raw(partiesJson);
+            const currentUserGender = @Html.Raw(JsonSerializer.Serialize(currentUserGender));
+            let activeTier = 4;
+            let currentRadiusKm = @radiusKm.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            let latestRouteData = null;
+            let selectedPartyId = @(selected?.Id ?? 1);
+
+            const pickupInput = document.getElementById('discPickupInput');
+            const destInput = document.getElementById('discDestInput');
+            const radiusSlider = document.getElementById('radiusSlider');
+            const radiusValueText = document.getElementById('radiusValueText');
+            const radiusModeTag = document.getElementById('radiusModeTag');
+            const autoRadiusHint = document.getElementById('autoRadiusHint');
+            const listHost = document.getElementById('partiesListContainer');
+
+            function escapeHtml(s) {
+                return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            }
+
+            function renderFareCard(routeInfo) {
+                const hasP = Boolean(pickupInput?.value?.trim());
+                const hasD = Boolean(destInput?.value?.trim());
+                if (!hasP || !hasD) {
+                    const cf = document.getElementById('compactFareLabel');
+                    if (cf) cf.textContent = '₱0';
+                    document.getElementById('routeSummaryMini').textContent = '0.0 km';
+                    document.getElementById('fareSplitMain').textContent = '₱0';
+                    document.getElementById('fareTotalMain').textContent = '₱0';
+                    document.getElementById('fareRangeMain').textContent = '';
+                    return;
+                }
+                if (!routeInfo) return;
+                latestRouteData = routeInfo;
+                const f = activeTier === 6 ? routeInfo.fare6 : routeInfo.fare4;
+                if (!f) return;
+
+                const cf = document.getElementById('compactFareLabel');
+                if (cf) cf.textContent = `₱${Math.round(f.splitFare)}–₱${Math.round(f.splitFareHigh || f.splitFare)}`;
+                const mini = document.getElementById('routeSummaryMini');
+                if (mini) mini.textContent = `${f.distanceKm.toFixed(1)} km • ~${f.durationMinutes}m`;
+                document.getElementById('fareTripMeta').textContent = `${f.distanceKm.toFixed(1)} km • ~${f.durationMinutes} mins`;
+                document.getElementById('fareSplitMain').textContent = `₱${Math.round(f.splitFare)}–₱${Math.round(f.splitFareHigh || f.splitFare)}`;
+                document.getElementById('fareSavePill').textContent = `Save ₱${Math.round(f.soloSavings)}`;
+                document.getElementById('fareTotalMain').textContent = `₱${Math.round(f.estimatedTotal)}–₱${Math.round(f.peakHighTotal)}`;
+                document.getElementById('fareRangeMain').textContent = `(₱${Math.round(f.estimatedTotal)} – ₱${Math.round(f.peakHighTotal)})`;
+
+                document.getElementById('fbBase').textContent = `₱${Math.round(f.baseFare)}`;
+                document.getElementById('fbRateKm').textContent = activeTier === 6 ? '₱18/km' : '₱15/km';
+                document.getElementById('fbRateMin').textContent = '₱2.00/min';
+                document.getElementById('fbDist').textContent = `₱${Math.round(f.distanceFee)}`;
+                document.getElementById('fbTime').textContent = `₱${Math.round(f.timeFee)}`;
+                document.getElementById('fbBook').textContent = `₱${Math.round(f.bookingFee)}`;
+            }
+
+            function renderPartyList() {
+                if (!listHost) return;
+                const kw = (document.getElementById('partyKeywordInput')?.value || '').trim().toLowerCase();
+                const pLat = Number(document.getElementById('discPickupLat').value);
+                const pLng = Number(document.getElementById('discPickupLng').value);
+
+                const enriched = partiesData.map(p => {
+                    const distKm = WaferGeo.haversineKm(pLat, pLng, p.originLat, p.originLng);
+                    const meters = Math.max(0, Math.round(distKm * 1000));
+                    const prox = WaferGeo.calcProximity(distKm, Boolean(p.isHost));
+                    const depText = p.departureTimeUtc
+                        ? WaferGeo.formatDepartureUtc(p.departureTimeUtc, p.bookingUrgency, 'Open')
+                        : (p.departureLabel || 'Leaving now');
+                    return {
+                        ...p,
+                        distanceMeters: meters,
+                        proximityMinutes: prox.minutes,
+                        proximityLabel: prox.label,
+                        departureLabel: depText,
+                        distanceLabel: p.isHost ? 'YOUR HOSTED PARTY' : (meters < 1000 ? `${meters}m away • ${prox.label}` : `${distKm.toFixed(1)} km away • ${prox.label}`),
+                        inRadius: p.isHost ? true : (distKm <= currentRadiusKm)
+                    };
+                }).filter(p => !kw ||
+                    p.hostName.toLowerCase().includes(kw) ||
+                    p.destination.toLowerCase().includes(kw) ||
+                    p.origin.toLowerCase().includes(kw) ||
+                    (p.partyCode || '').toLowerCase().includes(kw));
+
+                enriched.sort((a, b) => (a.inRadius === b.inRadius ? a.distanceMeters - b.distanceMeters : (a.inRadius ? -1 : 1)));
+
+                const inCount = enriched.filter(x => x.inRadius).length;
+                document.getElementById('partyCountLabel').textContent = `${inCount} within ${currentRadiusKm.toFixed(1)} km (${enriched.length} total)`;
+
+                listHost.innerHTML = enriched.map(p => {
+                    const blocked = !p.inRadius || !p.isCompatible;
+                    const members = p.members || [];
+                    const occ = members.length || p.occupiedSeats || 1;
+                    const tier = p.seaterTier || 4;
+                    const openSlots = Math.min(Math.max(0, p.seatsAvailable ?? (tier - occ)), 3);
+                    const pfpHtml = members.slice(0, 4).map(m => `
+                        <span class="wf-avatar" style="width:24px;height:24px;font-size:9px;background:${escapeHtml(m.avatarBg || '#521908')};" title="${escapeHtml(m.fullName)}">
+                            ${m.avatarUrl ? `<img src="${escapeHtml(m.avatarUrl)}" alt="${escapeHtml(m.fullName)}" onerror="this.remove();" />` : ''}
+                            <span class="wf-avatar-initials">${escapeHtml(m.initials)}</span>
+                        </span>
+                    `).join('') + Array(openSlots).fill('<span class="wf-pfp-empty-slot">+</span>').join('');
+
+                    return `
+                    <button type="button"
+                            class="wafer-party-card wf-party-card-v2 wafer-tap ${p.id === selectedPartyId ? 'is-selected' : ''} ${blocked ? 'opacity-50' : ''}"
+                            data-party-id="${p.id}"
+                            onclick="selectPartyById(${p.id}, this)">
+                        <div class="d-flex align-items-center justify-content-between gap-2 w-100">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="wf-avatar flex-shrink-0" style="width:38px;height:38px;font-size:13px;background:linear-gradient(135deg,#CA7B42,#823919);">
+                                    ${p.hostAvatarUrl ? `<img src="${escapeHtml(p.hostAvatarUrl)}" alt="${escapeHtml(p.hostName)}" onerror="this.remove();" />` : ''}
+                                    <span class="wf-avatar-initials">${escapeHtml(p.hostInitials)}</span>
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                                        <span class="fw-bold small text-truncate">${escapeHtml(p.hostName)}</span>
+                                        ${!p.inRadius ? '<span class="badge rounded-pill text-bg-light border" style="font-size:0.6rem;">Outside radius</span>' : (!p.isCompatible ? `<span class="badge rounded-pill text-bg-light border" style="font-size:0.6rem;">${escapeHtml(p.incompatibilityReason || 'Incompatible')}</span>` : '')}
+                                    </div>
+                                    <div class="wafer-distance-label" style="font-size:0.68rem;">${escapeHtml(p.distanceLabel)} &bull; ${escapeHtml(p.departureLabel || '')}</div>
+                                </div>
+                            </div>
+                            <span class="wafer-status-badge flex-shrink-0 ${p.isUrgent ? 'urgent' : 'upcoming'}">
+                                ${p.joined ? 'JOINED' : escapeHtml(p.badgeText)}
+                            </span>
+                        </div>
+
+                        <div class="wf-party-route-box d-flex flex-column gap-1 w-100">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="wf-party-dot is-origin"></span>
+                                <span class="small fw-semibold text-truncate" style="font-size:0.75rem;">${escapeHtml(p.origin)}</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="wf-party-dot is-dest"></span>
+                                <span class="small fw-bold text-truncate" style="font-size:0.78rem; color: var(--wafer-dark);">${escapeHtml(p.destination)}</span>
+                            </div>
+                        </div>
+
+                        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap w-100">
+                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                <span class="wf-party-seater-pill">
+                                    <i class="bi bi-car-front-fill"></i>${tier}-Seater Grab
+                                </span>
+                                <span class="wf-party-price-tag">
+                                    ₱${Math.round(p.splitFare)}<span class="fw-semibold opacity-75" style="font-size:0.72rem;">/pax</span>
+                                    <span class="opacity-75 fw-normal" style="font-size:0.68rem;">(₱${Math.round(p.estimatedFare || p.splitFare * tier)})</span>
+                                </span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="wf-pfp-stack" title="${occ}/${tier} in match">
+                                    ${pfpHtml}
+                                </div>
+                                <span class="fw-bold" style="font-size:0.7rem; color: var(--wafer-brown);">${occ}/${tier}</span>
+                            </div>
+                        </div>
+                    </button>
+                `; }).join('');
+            }
+
+            window.selectPartyById = function (id, btnEl) {
+                const p = partiesData.find(x => x.id === id);
+                if (!p) return;
+                if (p.isHost || p.joined) {
+                    window.location.href = `/Rides/MyParty?id=${p.id}`;
+                    return;
+                }
+                selectedPartyId = id;
+
+                const pLat = Number(document.getElementById('discPickupLat').value);
+                const pLng = Number(document.getElementById('discPickupLng').value);
+                const distKm = WaferGeo.haversineKm(pLat, pLng, p.originLat, p.originLng);
+                const meters = Math.max(0, Math.round(distKm * 1000));
+                const prox = WaferGeo.calcProximity(distKm, Boolean(p.isHost));
+                const distLabel = p.isHost ? 'YOUR HOSTED PARTY' : (meters < 1000 ? `${meters}m away • ${prox.label}` : `${distKm.toFixed(1)} km away • ${prox.label}`);
+                const depLive = p.departureTimeUtc ? WaferGeo.formatDepartureUtc(p.departureTimeUtc, p.bookingUrgency, 'Open') : (p.departureLabel || 'Leaving soon');
+
+                document.getElementById('drawerPartyId').value = p.id;
+                document.getElementById('drawerInitials').textContent = p.hostInitials;
+                const drawerWrap = document.getElementById('drawerAvatarWrap');
+                if (drawerWrap) {
+                    const oldImg = drawerWrap.querySelector('img');
+                    if (oldImg) oldImg.remove();
+                    if (p.hostAvatarUrl) {
+                        const img = document.createElement('img');
+                        img.src = p.hostAvatarUrl;
+                        img.alt = p.hostName;
+                        img.onerror = () => img.remove();
+                        drawerWrap.prepend(img);
+                    }
+                }
+                document.getElementById('drawerHostName').textContent = p.hostName;
+                document.getElementById('drawerMbti').textContent = p.hostMbti || '';
+                document.getElementById('drawerOrigin').textContent = p.origin;
+                document.getElementById('drawerDestination').textContent = p.destination;
+                document.getElementById('drawerVehicle').textContent = `${depLive} • Code ${p.partyCode || ''}`;
+                const seaterStat = document.getElementById('drawerSeaterStat');
+                if (seaterStat) seaterStat.textContent = `${p.seaterTier || 4}-Seater`;
+                const priceStat = document.getElementById('drawerPriceStat');
+                if (priceStat) priceStat.textContent = `₱${Math.round(p.splitFare)}/pax`;
+                document.getElementById('drawerBadge').textContent = p.joined ? 'JOINED' : p.badgeText;
+                document.getElementById('drawerDistance').textContent = distLabel;
+                document.getElementById('drawerNote').textContent = 'Party Preference: ' + p.preference + ' • ' + p.notes;
+                document.getElementById('drawerProfileLink').href = '/Account/Wayfriend?id=' + encodeURIComponent(p.hostId);
+                document.getElementById('drawerChatBtn').href = '/Messages/Chat?id=ride-' + p.id;
+                document.getElementById('drawerChatBtn').classList.toggle('d-none', !p.joined);
+
+                const joinBtn = document.getElementById('drawerJoinBtn');
+                const blocked = !p.inRadius || !p.isCompatible;
+                if (blocked) {
+                    joinBtn.textContent = !p.inRadius
+                        ? 'Pickup Outside Radius'
+                        : `Incompatible (${p.incompatibilityReason || 'Preference'})`;
+                    joinBtn.disabled = true;
+                } else {
+                    joinBtn.textContent = `Join Party • ₱${Math.round(p.splitFare)}`;
+                    joinBtn.disabled = false;
+                }
+                joinBtn.classList.toggle('d-none', Boolean(p.isHost));
+
+                const cancelForm = document.getElementById('drawerCancelPartyForm');
+                const cancelIdInput = document.getElementById('drawerCancelPartyId');
+                if (cancelForm && cancelIdInput) {
+                    cancelIdInput.value = p.id;
+                    cancelForm.classList.toggle('d-none', !p.isHost);
+                }
+
+                const quickJoinBtn = document.getElementById('drawerQuickJoinBtn');
+                if (quickJoinBtn) {
+                    quickJoinBtn.textContent = p.joined ? 'Joined ✓' : 'Join Party';
+                    quickJoinBtn.disabled = Boolean(p.joined);
+                }
+
+                // Populate "Get to know your wafriends!" members list
+                const members = p.members || [];
+                const occBadge = document.getElementById('drawerOccupancyBadge');
+                if (occBadge) {
+                    occBadge.textContent = `${members.length || p.occupiedSeats || 1}/${p.seaterTier || 4}`;
+                }
+                const membersHost = document.getElementById('drawerMembersList');
+                if (membersHost) {
+                    const formatPrefLabel = (pref) => {
+                        const v = (pref || 'Anyone').trim();
+                        if (v === 'Same sex as you') return 'Prefers: Same gender';
+                        if (v === 'Same age as you') return 'Prefers: Same age bracket';
+                        return 'Prefers: Anyone';
+                    };
+                    const matchesMyGender = (m) => {
+                        if (!currentUserGender) return false;
+                        const myG = currentUserGender.toLowerCase();
+                        const pref = (m.genderPreference || 'Anyone').trim();
+                        if (pref === 'Same sex as you') return (m.gender || '').toLowerCase() === myG;
+                        return false;
+                    };
+                    membersHost.innerHTML = members.map(m => {
+                        const genderLabel = m.gender ? `Gender: ${m.gender}` : 'Gender: Not specified';
+                        const prefLabel = formatPrefLabel(m.genderPreference);
+                        const isGenderMatch = matchesMyGender(m);
+                        return `
+                        <a href="/Account/Wayfriend?id=${encodeURIComponent(m.userId)}"
+                           class="wf-apple-member-chip wafer-tap flex-column align-items-start gap-1 py-1 px-2">
+                            <div class="d-flex align-items-center gap-1 w-100">
+                                <span class="wf-avatar flex-shrink-0" style="width:24px;height:24px;font-size:10px;background:${escapeHtml(m.avatarBg || '#521908')};">
+                                    ${m.avatarUrl ? `<img src="${escapeHtml(m.avatarUrl)}" alt="${escapeHtml(m.fullName)}" onerror="this.remove();" />` : ''}
+                                    <span class="wf-avatar-initials">${escapeHtml(m.initials)}</span>
+                                </span>
+                                <span class="fw-semibold text-truncate" style="max-width:96px;">${escapeHtml(m.firstName || m.fullName)}${m.isHost ? ' ★' : ''}</span>
+                                <span class="badge rounded-pill ms-auto" style="background: var(--wafer-peach); color: var(--wafer-dark); font-size:0.6rem;">${escapeHtml(m.seat || 'L2')}</span>
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-1 text-muted" style="font-size:0.62rem;line-height:1.2;">
+                                <span>${escapeHtml(genderLabel)}</span>
+                                <span>&bull;</span>
+                                <span>${escapeHtml(prefLabel)}</span>
+                                ${isGenderMatch ? `<span class="badge rounded-pill" style="background:rgba(31,122,77,0.16);color:#1F7A4D;font-size:0.58rem;">Matches your gender</span>` : ''}
+                            </div>
+                        </a>`;
+                    }).join('');
+                }
+
+                // Populate interactive seat picker chips
+                const allSeats = p.seaterTier === 6 ? ['L1', 'L2', 'M1', 'R1', 'L3', 'R2'] : ['L1', 'L2', 'M1', 'R2'];
+                const taken = new Set(p.takenSeats || []);
+                let firstFree = allSeats.find(s => !taken.has(s)) || 'R2';
+                document.getElementById('drawerChosenSeat').value = firstFree;
+                const chipsHost = document.getElementById('drawerSeatChips');
+                chipsHost.innerHTML = allSeats.map(s => {
+                    const isTaken = taken.has(s);
+                    const isPicked = s === firstFree && !isTaken;
+                    return `<button type="button" class="wafer-radius-chip ${isPicked ? 'active' : ''}" ${isTaken ? 'disabled style="opacity:0.4;text-decoration:line-through;"' : ''} onclick="pickPopupSeat('${s}', this)">${s}${isTaken ? ' (Taken)' : ''}</button>`;
+                }).join('');
+
+                document.querySelectorAll('.wafer-party-card').forEach(c => c.classList.remove('is-selected'));
+                if (btnEl) btnEl.classList.add('is-selected');
+                else {
+                    const target = document.querySelector(`.wafer-party-card[data-party-id="${id}"]`);
+                    if (target) target.classList.add('is-selected');
+                }
+
+                // Pop up the floating preview modal on screen!
+                const modalEl = document.getElementById('partyPreviewModal');
+                if (modalEl) {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+            };
+
+            window.pickPopupSeat = function (seat, btn) {
+                document.getElementById('drawerChosenSeat').value = seat;
+                document.querySelectorAll('#drawerSeatChips .wafer-radius-chip').forEach(c => c.classList.remove('active'));
+                btn.classList.add('active');
+            };
+
+            window.triggerEmergencySos = function () {
+                if (window.showWaferToast) {
+                    window.showWaferToast('Emergency SOS alert prepared. Contacting 911 & sharing live route.');
+                }
+            };
+
+            async function syncRouteToServer(info) {
+                try {
+                    await fetch('/Rides/UpdateRoute', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            pickup: pickupInput.value,
+                            pickupLat: Number(document.getElementById('discPickupLat').value),
+                            pickupLng: Number(document.getElementById('discPickupLng').value),
+                            destination: destInput.value,
+                            destLat: Number(document.getElementById('discDestLat').value),
+                            destLng: Number(document.getElementById('discDestLng').value),
+                            radiusKm: currentRadiusKm,
+                            distanceKm: info?.distanceKm,
+                            durationMinutes: info?.durationMinutes
+                        })
+                    });
+                } catch (_) {
+                    // Best-effort sync
+                }
+            }
+
+            // Initialize Leaflet Map
+            const mapMgr = WaferMapManager.create({
+                container: '#discoverLeafletMap',
+                pickupLat: @pickupLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pickupLng: @pickupLng.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                pickupLabel: @Html.Raw(JsonSerializer.Serialize(pickup)),
+                destLat: @destLat.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                destLng: @destLng.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                destLabel: @Html.Raw(JsonSerializer.Serialize(destination)),
+                radiusKm: @radiusKm.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
+                parties: partiesData,
+                onPickupTextChange(p) {
+                    pickupInput.value = p.label;
+                    document.getElementById('discPickupLat').value = p.lat;
+                    document.getElementById('discPickupLng').value = p.lng;
+                },
+                onDestTextChange(d) {
+                    destInput.value = d.label;
+                    document.getElementById('discDestLat').value = d.lat;
+                    document.getElementById('discDestLng').value = d.lng;
+                },
+                onRouteUpdated(info) {
+                    currentRadiusKm = info.radiusKm;
+                    radiusValueText.textContent = `${Number(currentRadiusKm).toFixed(1)} km`;
+                    radiusSlider.value = Number(currentRadiusKm).toFixed(1);
+                    autoRadiusHint.textContent = Number(info.recommendedRadiusKm).toFixed(1);
+                    radiusModeTag.textContent = info.customRadiusLocked ? '(Custom)' : '(Auto)';
+                    renderFareCard(info);
+                    renderPartyList();
+                    syncRouteToServer(info);
+                },
+                onPartyMarkerClick(p) {
+                    window.selectPartyById(p.id);
+                }
+            });
+
+            document.getElementById('discoverRouteCollapse')?.addEventListener('shown.bs.collapse', () => {
+                if (mapMgr) mapMgr.invalidateSize();
+            });
+
+            // Attach Location Autocomplete to Pickup & Destination
+            WaferAutocomplete.attach({
+                input: pickupInput,
+                latInput: '#discPickupLat',
+                lonInput: '#discPickupLng',
+                dropdownHost: '#discPickupHost',
+                showGps: true,
+                getBiasCoords: () => ({
+                    lat: Number(document.getElementById('discPickupLat').value),
+                    lon: Number(document.getElementById('discPickupLng').value)
+                }),
+                onSelect: (place) => {
+                    mapMgr.setPoint('pickup', place.lat, place.lon, place.fullAddress || place.name, true);
+                }
+            });
+
+            WaferAutocomplete.attach({
+                input: destInput,
+                latInput: '#discDestLat',
+                lonInput: '#discDestLng',
+                dropdownHost: '#discDestHost',
+                showGps: false,
+                getBiasCoords: () => ({
+                    lat: Number(document.getElementById('discPickupLat').value),
+                    lon: Number(document.getElementById('discPickupLng').value)
+                }),
+                onSelect: (place) => {
+                    mapMgr.setPoint('dest', place.lat, place.lon, place.fullAddress || place.name, true);
+                }
+            });
+
+            // GPS & Swap buttons
+            document.getElementById('discGpsBtn').addEventListener('click', () => {
+                mapMgr.locateUser();
+            });
+
+            document.getElementById('discSwapBtn').addEventListener('click', async () => {
+                const pLat = Number(document.getElementById('discPickupLat').value);
+                const pLng = Number(document.getElementById('discPickupLng').value);
+                const pVal = pickupInput.value;
+                const dLat = Number(document.getElementById('discDestLat').value);
+                const dLng = Number(document.getElementById('discDestLng').value);
+                const dVal = destInput.value;
+
+                await mapMgr.setPoint('pickup', dLat, dLng, dVal, false);
+                await mapMgr.setPoint('dest', pLat, pLng, pVal, true);
+            });
+
+            // Edit Radius Controls
+            const radiusPanel = document.getElementById('editRadiusPanel');
+            document.getElementById('toggleEditRadiusBtn').addEventListener('click', () => {
+                radiusPanel.classList.toggle('d-none');
+            });
+
+            function applyManualRadius(km) {
+                currentRadiusKm = Number(km);
+                radiusValueText.textContent = `${currentRadiusKm.toFixed(1)} km`;
+                radiusModeTag.textContent = '(Custom)';
+                radiusSlider.value = currentRadiusKm.toFixed(1);
+                document.querySelectorAll('.wafer-radius-chip').forEach(c => {
+                    c.classList.toggle('active', Math.abs(Number(c.dataset.km) - currentRadiusKm) < 0.05);
+                });
+                mapMgr.setRadiusKm(currentRadiusKm, true);
+                renderPartyList();
+                syncRouteToServer(latestRouteData);
+            }
+
+            radiusSlider.addEventListener('input', () => applyManualRadius(radiusSlider.value));
+            document.querySelectorAll('.wafer-radius-chip').forEach(btn => {
+                btn.addEventListener('click', () => applyManualRadius(btn.dataset.km));
+            });
+
+            document.getElementById('resetAutoRadiusBtn').addEventListener('click', () => {
+                currentRadiusKm = mapMgr.resetAutoRadius();
+                radiusValueText.textContent = `${currentRadiusKm.toFixed(1)} km`;
+                radiusSlider.value = currentRadiusKm.toFixed(1);
+                radiusModeTag.textContent = '(Auto)';
+                document.querySelectorAll('.wafer-radius-chip').forEach(c => c.classList.remove('active'));
+                renderPartyList();
+                syncRouteToServer(latestRouteData);
+                if (window.showWaferToast) window.showWaferToast(`Radius auto-scaled to ${currentRadiusKm.toFixed(1)} km`);
+            });
+
+            // Map HUD Controls
+            document.querySelectorAll('.wafer-tap-mode').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.wafer-tap-mode').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    mapMgr.setTapMode(btn.dataset.mode);
+                });
+            });
+
+            document.getElementById('discMapLayerSelect').addEventListener('change', (e) => {
+                mapMgr.setTileLayer(e.target.value);
+            });
+
+            document.querySelectorAll('.wafer-tracker-chip').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const active = mapMgr.toggleTracker(btn.dataset.tracker);
+                    btn.classList.toggle('active', active);
+                });
+            });
+
+            document.getElementById('discZoomInBtn').addEventListener('click', () => mapMgr.zoomIn());
+            document.getElementById('discZoomOutBtn').addEventListener('click', () => mapMgr.zoomOut());
+            document.getElementById('discFitRouteBtn').addEventListener('click', () => mapMgr.fitRoute());
+            document.getElementById('discLocateBtn').addEventListener('click', () => mapMgr.locateUser());
+
+            document.getElementById('discExpandMapBtn').addEventListener('click', () => {
+                const shell = document.getElementById('discoverMapShell');
+                const canvas = document.getElementById('discoverLeafletMap');
+                const expanded = shell.classList.toggle('is-expanded');
+                canvas.style.height = expanded ? '62dvh' : '290px';
+                mapMgr.invalidateSize();
+            });
+
+            // 4-Seater / 6-Seater Fare Toggle
+            document.querySelectorAll('.wafer-tier-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.wafer-tier-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    activeTier = Number(btn.dataset.tier);
+                    renderFareCard(latestRouteData);
+                });
+            });
+
+            // Keyword filter
+            document.getElementById('partyKeywordInput').addEventListener('input', () => renderPartyList());
+
+            async function refreshPartiesFromServer(showToastOnDone) {
+                const btn = document.getElementById('refreshPartiesBtn');
+                if (btn) btn.classList.add('opacity-50');
+                try {
+                    const pLat = Number(document.getElementById('discPickupLat').value);
+                    const pLng = Number(document.getElementById('discPickupLng').value);
+                    const dLat = Number(document.getElementById('discDestLat').value);
+                    const dLng = Number(document.getElementById('discDestLng').value);
+                    const q = encodeURIComponent(document.getElementById('partyKeywordInput')?.value || '');
+                    const res = await fetch(`/Rides/NearbyParties?lat=${pLat}&lng=${pLng}&destLat=${dLat}&destLng=${dLng}&radiusKm=${currentRadiusKm}&q=${q}`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (Array.isArray(data.parties)) {
+                            partiesData = data.parties;
+                            renderPartyList();
+                            if (mapMgr && typeof mapMgr.setParties === 'function') mapMgr.setParties(partiesData);
+                            if (showToastOnDone && window.showWaferToast) window.showWaferToast('Parties refreshed');
+                        }
+                    }
+                } catch (_) { }
+                finally {
+                    if (btn) btn.classList.remove('opacity-50');
+                }
+            }
+
+            document.getElementById('refreshPartiesBtn')?.addEventListener('click', () => refreshPartiesFromServer(true));
+
+            window.selectGenderPreferencePill = async function (pref) {
+                const bar = document.getElementById('genderPrefPillsBar');
+                if (!bar) return;
+                const currentActive = bar.querySelector('.wf-pref-pill.is-active')?.getAttribute('data-pref') || 'Anyone';
+                // Clicking an already-selected non-Anyone pill deselects it back to Anyone
+                const nextPref = (currentActive === pref && pref !== 'Anyone') ? 'Anyone' : pref;
+
+                bar.querySelectorAll('.wf-pref-pill').forEach(btn => {
+                    const active = btn.getAttribute('data-pref') === nextPref;
+                    btn.classList.toggle('is-active', active);
+                    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                });
+
+                const token = bar.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                const fd = new FormData();
+                fd.append('preference', nextPref);
+                if (token) fd.append('__RequestVerificationToken', token);
+
+                try {
+                    const res = await fetch('/Rides/UpdateGenderPreference', {
+                        method: 'POST',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        body: fd
+                    });
+                    if (res.ok) {
+                        if (window.showWaferToast) window.showWaferToast(`Preference: ${nextPref}`);
+                        await refreshPartiesFromServer(false);
+                    }
+                } catch (_) { }
+            };
+
+            document.querySelectorAll('[data-departure-utc]').forEach(el => {
+                const iso = el.getAttribute('data-departure-utc');
+                const urg = el.getAttribute('data-urgency');
+                if (iso && window.WaferGeo) el.textContent = WaferGeo.formatDepartureUtc(iso, urg, 'Open');
+            });
+            setInterval(() => renderPartyList(), 30000);
+
+            if (window.signalR) {
+                const lobbyConn = new signalR.HubConnectionBuilder().withUrl('/rideHub').withAutomaticReconnect().build();
+                lobbyConn.on('PartyListUpdated', () => refreshPartiesFromServer(false));
+                lobbyConn.start().then(() => lobbyConn.invoke('JoinDiscoverLobby')).catch(() => {});
+            }
+        })();
+    </script>
+}

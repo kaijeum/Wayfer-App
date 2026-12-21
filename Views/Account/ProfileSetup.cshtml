@@ -1,0 +1,121 @@
+@model Wafer.Models.ViewModels.ProfileSetupViewModel
+@{
+    ViewData["Title"] = "Profile Set-Up";
+}
+
+<div class="wafer-adaptive-screen">
+    <div class="wafer-photo-backdrop">
+        <img src="~/images/PROFILE SET-UP.jpg"
+             alt="Wayfer Profile Set-Up"
+             class="wafer-hero-img"
+             onerror="this.style.display='none';" />
+        <div class="wafer-photo-fade"></div>
+    </div>
+
+    <div class="wafer-screen-inner">
+        <header class="wafer-hero-header text-center">
+            <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
+            <h1 class="wafer-wordmark mb-1" style="font-size: clamp(1.75rem, 6vw, 2.35rem);">PROFILE SET-UP</h1>
+            <p class="wafer-tagline mb-0">
+                Tell us a little about yourself so your Wayfriends know who they're riding with.
+            </p>
+        </header>
+
+        <section class="wafer-figma-card shadow-lg">
+            <form asp-controller="Account" asp-action="ProfileSetup" method="post" class="d-flex flex-column gap-3">
+                <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+
+                <div>
+                    <label asp-for="BirthDate" class="wafer-field-label">Birth date</label>
+                    <input asp-for="BirthDate"
+                           id="birthDateInput"
+                           type="date"
+                           max="@DateTime.Today.ToString("yyyy-MM-dd")"
+                           class="form-control wafer-sand-input" />
+                    <span asp-validation-for="BirthDate" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="Gender" class="wafer-field-label">Gender</label>
+                    <select asp-for="Gender" class="form-select wafer-sand-input">
+                        <option value="">Select gender</option>
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                        <option value="Prefer not to say">Prefer not to say</option>
+                    </select>
+                    <span asp-validation-for="Gender" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="Age" class="wafer-field-label">Age</label>
+                    <input asp-for="Age"
+                           id="ageInput"
+                           type="number"
+                           min="13"
+                           max="120"
+                           readonly
+                           inputmode="numeric"
+                           class="form-control wafer-sand-input"
+                           placeholder="Calculated from birth date" />
+                    <span asp-validation-for="Age" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="Classification" class="wafer-field-label">I am a</label>
+                    <select asp-for="Classification" class="form-select wafer-sand-input">
+                        <option value="">Select classification</option>
+                        <option value="Student">Student</option>
+                        <option value="Working Professional">Working Professional</option>
+                        <option value="General Commuter">General Commuter</option>
+                    </select>
+                    <span asp-validation-for="Classification" class="text-danger small"></span>
+                </div>
+
+                <button type="submit" class="btn wafer-primary-btn w-100 mt-1">
+                    Save &amp; continue
+                </button>
+            </form>
+
+            <div class="text-center mt-3 wafer-card-footer-text">
+                <a asp-controller="Home" asp-action="Index" class="wafer-inline-link">Skip for now</a>
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const dobInput = document.getElementById('birthDateInput');
+            const ageInput = document.getElementById('ageInput');
+            if (!dobInput || !ageInput) return;
+
+            function calculateAccurateAge(dobStr) {
+                if (!dobStr) return '';
+                const parts = dobStr.split('-');
+                if (parts.length !== 3) return '';
+                const birthYear = parseInt(parts[0], 10);
+                const birthMonth = parseInt(parts[1], 10) - 1;
+                const birthDay = parseInt(parts[2], 10);
+                if (isNaN(birthYear) || isNaN(birthMonth) || isNaN(birthDay)) return '';
+
+                const today = new Date();
+                let age = today.getFullYear() - birthYear;
+                const monthDiff = today.getMonth() - birthMonth;
+                if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDay)) {
+                    age--;
+                }
+                return age >= 0 ? String(age) : '';
+            }
+
+            function syncAge() {
+                ageInput.value = calculateAccurateAge(dobInput.value);
+            }
+
+            dobInput.addEventListener('change', syncAge);
+            dobInput.addEventListener('input', syncAge);
+            syncAge();
+        })();
+    </script>
+}

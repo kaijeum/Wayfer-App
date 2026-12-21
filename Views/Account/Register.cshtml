@@ -1,0 +1,183 @@
+@model Wafer.Models.ViewModels.RegisterViewModel
+@{
+    ViewData["Title"] = "Sign Up";
+}
+
+<div class="wafer-adaptive-screen">
+    <div class="wafer-photo-backdrop">
+        <img src="~/images/SIGN UP.jpg"
+             alt="Wayfer Sign Up"
+             class="wafer-hero-img"
+             onerror="this.style.display='none';" />
+        <div class="wafer-photo-fade"></div>
+    </div>
+
+    <div class="wafer-screen-inner">
+        <header class="wafer-hero-header text-center">
+            <div class="mb-1"><span class="wf-brand-text">WAYFER</span></div>
+            <h1 class="wafer-wordmark mb-1" style="font-size: clamp(1.85rem, 6vw, 2.35rem);">WELCOME</h1>
+            <p class="wafer-tagline mb-0">
+                Create your commuter account in seconds.
+            </p>
+        </header>
+
+        <section class="wafer-figma-card shadow-lg">
+            <form asp-controller="Account" asp-action="Register" method="post" enctype="multipart/form-data" class="d-flex flex-column gap-3">
+                <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+
+                <div>
+                    <label asp-for="FullName" class="wafer-field-label">Full name</label>
+                    <input asp-for="FullName"
+                           type="text"
+                           autocomplete="name"
+                           class="form-control wafer-sand-input"
+                           placeholder="Juan Dela Cruz" />
+                    <span asp-validation-for="FullName" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="Username" class="wafer-field-label">Username</label>
+                    <input asp-for="Username"
+                           type="text"
+                           autocomplete="username"
+                           class="form-control wafer-sand-input"
+                           placeholder="e.g., juandelacruz" />
+                    <span asp-validation-for="Username" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="Email" class="wafer-field-label">Email address</label>
+                    <input asp-for="Email"
+                           type="email"
+                           autocomplete="email"
+                           class="form-control wafer-sand-input"
+                           placeholder="you@edu.ph" />
+                    <span asp-validation-for="Email" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="Gender" class="wafer-field-label">Gender</label>
+                    <select asp-for="Gender" class="form-select wafer-sand-input">
+                        <option value="">Select gender</option>
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                        <option value="Prefer not to say">Prefer not to say</option>
+                    </select>
+                    <span asp-validation-for="Gender" class="text-danger small"></span>
+                </div>
+
+                <div class="row g-2">
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="InstitutionName" class="wafer-field-label">School / Company <span class="fw-normal text-muted">(optional)</span></label>
+                        <input asp-for="InstitutionName"
+                               type="text"
+                               autocomplete="organization"
+                               class="form-control wafer-sand-input"
+                               placeholder="Optional" />
+                        <span asp-validation-for="InstitutionName" class="text-danger small"></span>
+                    </div>
+
+                    <div class="col-12 col-sm-6">
+                        <label asp-for="IdNumber" class="wafer-field-label">School / Work ID <span class="fw-normal text-muted">(optional)</span></label>
+                        <input asp-for="IdNumber"
+                               type="text"
+                               autocomplete="off"
+                               class="form-control wafer-sand-input"
+                               placeholder="Optional" />
+                        <span asp-validation-for="IdNumber" class="text-danger small"></span>
+                    </div>
+                </div>
+
+                <div>
+                    <label asp-for="ValidIdFile" class="wafer-field-label">Valid ID upload (Student / Employee / Gov ID)</label>
+                    <input asp-for="ValidIdFile"
+                           type="file"
+                           accept=".jpg,.jpeg,.png,.webp,.pdf"
+                           class="form-control wafer-sand-input" />
+                    <span asp-validation-for="ValidIdFile" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="MobileNumber" class="wafer-field-label">Mobile number</label>
+                    <input asp-for="MobileNumber"
+                           type="tel"
+                           inputmode="tel"
+                           autocomplete="tel"
+                           class="form-control wafer-sand-input"
+                           placeholder="09XX XXX XXXX" />
+                    <span asp-validation-for="MobileNumber" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="Password" class="wafer-field-label">Password</label>
+                    <div class="position-relative">
+                        <input asp-for="Password"
+                               id="RegPassword"
+                               type="password"
+                               autocomplete="new-password"
+                               class="form-control wafer-sand-input pe-5"
+                               placeholder="Create password" />
+                        <button type="button"
+                                class="btn btn-link wafer-show-btn"
+                                onclick="toggleWaferPassword('RegPassword', this)">
+                            Show
+                        </button>
+                    </div>
+                    <span asp-validation-for="Password" class="text-danger small"></span>
+                </div>
+
+                <div>
+                    <label asp-for="ConfirmPassword" class="wafer-field-label">Confirm password</label>
+                    <div class="position-relative">
+                        <input asp-for="ConfirmPassword"
+                               type="password"
+                               autocomplete="new-password"
+                               class="form-control wafer-sand-input pe-5"
+                               placeholder="Confirm password" />
+                        <button type="button"
+                                class="btn btn-link wafer-show-btn"
+                                onclick="toggleWaferPassword('ConfirmPassword', this)">
+                            Show
+                        </button>
+                    </div>
+                    <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                </div>
+
+                <div class="p-2 px-3 rounded-4" style="background:rgba(130,57,25,0.06);border:1px solid var(--glass-hairline);">
+                    <div class="form-check mb-0">
+                        <input asp-for="AcceptTerms" class="form-check-input" type="checkbox" id="regAcceptTermsCheck" required />
+                        <label class="form-check-label small" for="regAcceptTermsCheck" style="font-size:0.78rem;">
+                            I am at least 18 years old and agree to the
+                            <a href="javascript:void(0)" onclick="if(window.openWayferTermsModal) openWayferTermsModal();" class="fw-bold text-decoration-none" style="color:var(--wafer-accent);">
+                                Wayfer Terms &amp; Conditions
+                            </a>.
+                        </label>
+                    </div>
+                    <span asp-validation-for="AcceptTerms" class="text-danger small d-block"></span>
+                </div>
+
+                <button type="submit" class="btn wafer-primary-btn w-100 mt-1">
+                    Create account
+                </button>
+            </form>
+
+            <div class="text-center mt-3 wafer-card-footer-text">
+                Already have an account?
+                <a asp-controller="Account" asp-action="Login" class="wafer-inline-link">Log in</a>
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        function toggleWaferPassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            btn.textContent = isHidden ? 'Hide' : 'Show';
+        }
+    </script>
+}
